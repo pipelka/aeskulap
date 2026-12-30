@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Aeskulap main window: study browser (local pool + C-FIND results),
+// viewer area (widgets::Tiler / widgets::SeriesView) and the GMenu
+// action wiring. UI comes from data/ui/mainwindow.ui (GResource).
+
+#pragma once
+
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <giomm/actionmap.h>
+#include <giomm/liststore.h>
+#include <giomm/menu.h>
+#include <giomm/simpleaction.h>
+#include <giomm/simpleactiongroup.h>
+#include <glibmm/dispatcher.h>
+#include <gtkmm/applicationwindow.h>
+#include <gtkmm/box.h>
+#include <gtkmm/button.h>
+#include <gtkmm/builder.h>
+#include <gtkmm/comboboxtext.h>
+#include <gtkmm/entry.h>
+#include <gtkmm/label.h>
+#include <gtkmm/menubutton.h>
+#include <gtkmm/spinner.h>
+#include <gtkmm/togglebutton.h>
+#include <sigc++/sigc++.h>
+
+#include "dialogs.hh"
+#include "imagepool/network.hh"
+#include "imagepool/pool.hh"
+#include "widgets/display.hh"
+
+class MainWindow : public Gtk::ApplicationWindow {
+public:
+    explicit MainWindow(const Glib::RefPtr<Gtk::Application>& application);
+
+    /// Open the given paths as DICOM files (or DICOMDIRs, decided per
+    /// path by name), e.g. from the command line.
+    void open_files(const std::vector<std::string>& paths);
+
+private:
+    // --- One row of the study list ---
+    struct RowData {
+        bool is_query = false;                        ///< C-FIND result vs. pool study
+        std::shared_ptr<Aeskulap::Study> study;       ///< is_query == false
+        std::shared_ptr<Aeskulap::QueryResult> query; ///< is_query == true
+    };
+
+    // --- Setup ---
+    void init_menu();
+    void init_actions();
+    void init_study_list();
+    void init_viewer();
+    void connect_signals();
+
+    // --- Study list ---
+    void rebuild_list(std::vector<std::shared_ptr<RowData>> rows);
+    void refresh_local_list();
+    void fill_query_list(const std::vector<Aeskulap::QueryResult>& results);
+    std::shared_ptr<RowData> row_at(guint position) const;
+    std::shared_ptr<RowData> selected_row() const;
+    void on_list_activated(guint position);
+    void on_list_cursor_changed();
+    void update_action_states();
+
+    // --- Servers ---
+    void refresh_server_combo();
+    /// The server selected in the combo; hostname empty when none.
+    Aeskulap::Server selected_server() const;
+
+    // --- Viewer ---
+    void open_study(const std::shared_ptr<Aeskulap::Study>& study);
+    void show_series(int index);
+    void populate_tiler();
+    void fill_tiler();
+    void wire_display(Aeskulap::Display& display);
+    std::vector<Aeskulap::Display*> all_displays();
+    Aeskulap::WindowLevel preset_window_level(const Aeskulap::Series& series) const;
+    void apply_window_level(const Aeskulap::WindowLevel& window_level,
+                            Aeskulap::Display* skip);
+    void set_active_tool(Aeskulap::Display::Tool tool);
+    void update_tool_buttons();
+    void apply_layout(int columns, int rows);
+    void apply_auto_layout();
+
+    // --- Actions ---
+    void on_open_file();
+    void on_open_dicomdir();
+    void on_search();
+    void on_clear_filters();
+    void on_show_local();
+    void on_echo();
+    void on_fetch();
+    void fetch_query_result(const std::shared_ptr<Aeskulap::QueryResult>& query);
+    void on_store();
+    void on_remove_study();
+    void on_window_level();
+    void on_settings();
+    void on_fullscreen();
+    void on_layout_action(const Glib::ustring& name);
+
+    // --- Async loading ---
+    void load_paths_async(std::vector<std::string> paths, bool dicomdir);
+
+    // --- Helpers ---
+    void set_status(const Glib::ustring& text);
+    void set_busy(bool busy);
+    /// Create a dispatcher whose handler is kept alive (in
+    /// m_active_dispatchers) until it has run once on the main thread;
+    /// emit() it from a worker thread. Jobs with several progress reports
+    /// manage keep/release_dispatcher() themselves instead.
+    Glib::RefPtr<Glib::Dispatcher> make_dispatcher(std::function<void()> handler);
+    void keep_dispatcher_alive(const Glib::RefPtr<Glib::Dispatcher>& dispatcher);
+    void release_dispatcher(const Glib::RefPtr<Glib::Dispatcher>& dispatcher);
+
+    Glib::RefPtr<Gtk::Application> m_app;
+    Glib::RefPtr<Gtk::Builder> m_builder;
+
+    // --- Widgets (owned by the Builder) ---
+    Gtk::MenuButton* m_menu_button = nullptr;
+    Gtk::ComboBoxText* m_combo_server = nullptr;
+    Gtk::ComboBoxText* m_combo_series = nullptr;
+    Gtk::Entry* m_entry_filter_name = nullptr;
+    Gtk::Entry* m_entry_filter_patientid = nullptr;
+    Gtk::Entry* m_entry_filter_accessionnumber = nullptr;
+    Gtk::Entry* m_entry_filter_modality = nullptr;
+    Gtk::Entry* m_entry_filter_studydescription = nullptr;
+    Gtk::Entry* m_entry_filter_datefrom = nullptr;
+    Gtk::Entry* m_entry_filter_dateto = nullptr;
+    Gtk::Button* m_button_echo = nullptr;
+    Gtk::Button* m_button_filter_search = nullptr;
+    Gtk::Button* m_button_filter_clear = nullptr;
+    Gtk::Button* m_button_show_local = nullptr;
+    Gtk::Button* m_button_remove_study = nullptr;
+    Gtk::ToggleButton* m_tool_navigate = nullptr;
+    Gtk::ToggleButton* m_tool_windowlevel = nullptr;
+    Gtk::ToggleButton* m_tool_valuepick = nullptr;
+    Gtk::ToggleButton* m_tool_cursor = nullptr;
+    Gtk::MenuButton* m_button_layout = nullptr;
+    Gtk::Box* m_tiler_box = nullptr;
+    Gtk::Box* m_viewer = nullptr;
+    Gtk::Label* m_status_label = nullptr;
+    Gtk::Spinner* m_busy_spinner = nullptr;
+
+    // --- Actions ---
+    Glib::RefPtr<Gio::SimpleActionGroup> m_win_actions;
+    Glib::RefPtr<Gio::SimpleAction> m_action_fetch;
+    Glib::RefPtr<Gio::SimpleAction> m_action_store;
+    Glib::RefPtr<Gio::SimpleAction> m_action_window_level;
+    bool m_updating_tool_buttons = false;
+
+    // --- Study list model ---
+    Glib::RefPtr<Gio::ListStore<StoreItem>> m_store;
+    Glib::RefPtr<Gtk::SingleSelection> m_selection;
+    std::vector<std::shared_ptr<RowData>> m_rows;
+    bool m_showing_query_results = false;
+
+    // --- Viewer state ---
+    std::unique_ptr<Aeskulap::Tiler> m_tiler;
+    std::unique_ptr<Aeskulap::SeriesView> m_series_view;
+    std::shared_ptr<Aeskulap::Study> m_current_study;
+    /// Index of the series currently displayed (-1 when none).
+    int m_current_series_index = -1;
+    /// Instances currently shown in the tiler (subset of the series when
+    /// in single-view mode).
+    std::vector<std::shared_ptr<Aeskulap::Instance>> m_visible_instances;
+    Aeskulap::Display::Tool m_current_tool = Aeskulap::Display::Tool::Navigate;
+    bool m_syncing_window_level = false;
+    bool m_syncing_cursor = false;
+    bool m_single_view = false;
+    int m_saved_columns = 1;
+    int m_saved_rows = 1;
+
+    // --- Progress / dialogs ---
+    std::unique_ptr<ProgressDialog> m_progress;
+
+    // --- Async bookkeeping ---
+    std::vector<Glib::RefPtr<Glib::Dispatcher>> m_active_dispatchers;
+    sigc::connection m_pool_changed_connection;
+    sigc::connection m_settings_changed_connection;
+};

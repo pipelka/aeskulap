@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
   <gresource prefix="/org/aeskulap/Aeskulap">
-    <!-- UI files live in data/ui/ and are listed here as they are added.
-         Resource paths then look like:
-         /org/aeskulap/Aeskulap/ui/mainwindow.ui -->
+    <!-- UI files live in data/ui/; resource paths are
+         /org/aeskulap/Aeskulap/ui/<name>.ui -->
     <file compressed="true">ui/mainwindow.ui</file>
+    <file compressed="true">ui/settingsdialog.ui</file>
+    <file compressed="true">ui/windowleveldialog.ui</file>
   </gresource>
 </gresources>

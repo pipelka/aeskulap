@@ -1,39 +1,77 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Aeskulap — open source DICOM viewer.
+// Aeskulap — open source DICOM viewer. Application entry point.
 //
-// Skeleton entry point (Phase 0). Owned by the app-shell agent:
-// - load data/ui/mainwindow.ui via Gtk::Builder::create_from_resource
-// - wire Gio::Menu/Gio::SimpleAction GMenu model
-// - populate the study list from Pool::instance() and network query results
-// - dialogs: settings, window/level presets, about, progress
+// Owns the Gtk::Application, loads settings, boots the DICOM environment
+// (Pool::init) and creates the MainWindow on activate/open. Command-line
+// arguments are treated as DICOM files/DICOMDIRs (Gio::Application's
+// HANDLES_OPEN).
 
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <glibmm/i18n.h>
 #include <gtkmm/application.h>
-#include <gtkmm/applicationwindow.h>
 
+#include "configuration/settings.hh"
 #include "imagepool/network.hh"
 #include "imagepool/pool.hh"
+#include "mainwindow.hh"
+
+namespace {
+
+/// All live windows; the last one closing quits the application.
+std::vector<std::unique_ptr<MainWindow>> g_windows;
+
+}  // namespace
 
 int main(int argc, char* argv[])
 {
-    // Boot the DICOM environment (codec registration happens here once the
-    // dicom-core agent implements Pool::init()).
+    // Boot the DICOM environment (codec registration) and load the user
+    // settings before any window/dialog is built.
     Aeskulap::Pool::instance().init();
+    Aeskulap::Settings::instance().load();
 
-    auto app = Gtk::Application::create("org.aeskulap.Aeskulap");
+    auto app = Gtk::Application::create(
+        "org.aeskulap.Aeskulap", Gio::Application::Flags::HANDLES_OPEN);
 
-    // The skeleton window is replaced by the Builder-based main window.
-    app->signal_activate().connect([app]() {
-        static Glib::RefPtr<Gtk::ApplicationWindow> window;
-        if (!window) {
-            window = Glib::RefPtr<Gtk::ApplicationWindow>(new Gtk::ApplicationWindow(app));
-            window->set_title("Aeskulap Viewer (rewrite skeleton)");
-            window->set_default_size(800, 600);
-        }
-        window->present();
+    app->signal_activate().connect([&app]() {
+        if (g_windows.empty())
+            g_windows.push_back(
+                std::make_unique<MainWindow>(Glib::RefPtr<Gtk::Application>(app)));
+        g_windows.back()->present();
     });
 
-    int result = app->run(argc, argv);
+    app->signal_open().connect(
+        [&app](const std::vector<Glib::RefPtr<Gio::File>>& files,
+               const Glib::ustring& /*hint*/) {
+            if (g_windows.empty())
+                g_windows.push_back(
+                    std::make_unique<MainWindow>(Glib::RefPtr<Gtk::Application>(app)));
+            auto* window = g_windows.back().get();
+            window->present();
 
+            std::vector<std::string> paths;
+            paths.reserve(files.size());
+            for (const auto& file : files) {
+                if (file) {
+                    const auto path = file->get_path();
+                    if (!path.empty())
+                        paths.push_back(path);
+                }
+            }
+            if (!paths.empty())
+                window->open_files(paths);
+        });
+
+    // Shutdown: stop the C-MOVE listener and release the DICOM codecs.
+    app->signal_shutdown().connect([]() {
+        Aeskulap::Network::instance().stopListener();
+    });
+
+    const int result = app->run(argc, argv);
+
+    g_windows.clear();
     Aeskulap::Pool::instance().close();
     return result;
 }

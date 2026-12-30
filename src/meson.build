@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-aeskulap_sources = files('main.cc')
+aeskulap_sources = files('main.cc', 'mainwindow.cc', 'dialogs.cc')
 
 if build_gtk
   aeskulap_exe = executable('aeskulap',

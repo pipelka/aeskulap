@@ -1,0 +1,1182 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Aeskulap main window — see mainwindow.hh.
+//
+// The window shell (headerbar + content) comes from
+// data/ui/mainwindow.ui via GResource; the ApplicationWindow itself is
+// attached to the Gtk::Application through its constructor.
+
+#include "mainwindow.hh"
+
+#include <glibmm/i18n.h>
+#include <gtkmm/headerbar.h>
+#include <gtkmm/paned.h>
+
+#include <algorithm>
+#include <mutex>
+#include <thread>
+
+namespace {
+
+constexpr const char* kResourcePrefix = "/org/aeskulap/Aeskulap/ui/";
+
+/// Upper-case ASCII copy of `text` (for the DICOMDIR basename check).
+std::string ascii_upper(std::string text)
+{
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return text;
+}
+
+/// Basename of a path (both '/' and '\\' separators).
+std::string path_basename(const std::string& path)
+{
+    const auto pos = path.find_last_of("/\\");
+    return pos == std::string::npos ? path : path.substr(pos + 1);
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Construction
+// ---------------------------------------------------------------------------
+
+MainWindow::MainWindow(const Glib::RefPtr<Gtk::Application>& application)
+    : Gtk::ApplicationWindow(application),
+      m_app(application)
+{
+    set_default_size(1100, 760);
+    set_title("Aeskulap");
+    set_icon_name("aeskulap");
+
+    m_builder = Gtk::Builder::create_from_resource(
+        Glib::ustring(kResourcePrefix) + "mainwindow.ui");
+
+    if (auto* headerbar = m_builder->get_widget<Gtk::HeaderBar>("headerbar"))
+        set_titlebar(*headerbar);
+    if (auto* content = m_builder->get_widget<Gtk::Box>("content"))
+        set_child(*content);
+
+    // --- Widgets owned by the Builder ---
+    m_menu_button = m_builder->get_widget<Gtk::MenuButton>("menu_button");
+    m_combo_server = m_builder->get_widget<Gtk::ComboBoxText>("combo_server");
+    m_combo_series = m_builder->get_widget<Gtk::ComboBoxText>("combo_series");
+    m_entry_filter_name = m_builder->get_widget<Gtk::Entry>("entry_filter_name");
+    m_entry_filter_patientid = m_builder->get_widget<Gtk::Entry>("entry_filter_patientid");
+    m_entry_filter_accessionnumber =
+        m_builder->get_widget<Gtk::Entry>("entry_filter_accessionnumber");
+    m_entry_filter_modality = m_builder->get_widget<Gtk::Entry>("entry_filter_modality");
+    m_entry_filter_studydescription =
+        m_builder->get_widget<Gtk::Entry>("entry_filter_studydescription");
+    m_entry_filter_datefrom = m_builder->get_widget<Gtk::Entry>("entry_filter_datefrom");
+    m_entry_filter_dateto = m_builder->get_widget<Gtk::Entry>("entry_filter_dateto");
+    m_button_echo = m_builder->get_widget<Gtk::Button>("button_echo");
+    m_button_filter_search = m_builder->get_widget<Gtk::Button>("button_filter_search");
+    m_button_filter_clear = m_builder->get_widget<Gtk::Button>("button_filter_clear");
+    m_button_show_local = m_builder->get_widget<Gtk::Button>("button_show_local");
+    m_button_remove_study = m_builder->get_widget<Gtk::Button>("button_remove_study");
+    m_tool_navigate = m_builder->get_widget<Gtk::ToggleButton>("tool_navigate");
+    m_tool_windowlevel = m_builder->get_widget<Gtk::ToggleButton>("tool_windowlevel");
+    m_tool_valuepick = m_builder->get_widget<Gtk::ToggleButton>("tool_valuepick");
+    m_tool_cursor = m_builder->get_widget<Gtk::ToggleButton>("tool_cursor");
+    m_button_layout = m_builder->get_widget<Gtk::MenuButton>("button_layout");
+    m_tiler_box = m_builder->get_widget<Gtk::Box>("tiler_box");
+    m_viewer = m_builder->get_widget<Gtk::Box>("viewer");
+    m_status_label = m_builder->get_widget<Gtk::Label>("status_label");
+    m_busy_spinner = m_builder->get_widget<Gtk::Spinner>("busy_spinner");
+
+    m_progress = std::make_unique<ProgressDialog>(*this);
+
+    init_actions();
+    init_menu();
+    init_study_list();
+    init_viewer();
+    connect_signals();
+
+    refresh_server_combo();
+    refresh_local_list();
+    set_active_tool(Aeskulap::Display::Tool::Navigate);
+    set_status(gettext("Ready"));
+}
+
+void MainWindow::open_files(const std::vector<std::string>& paths)
+{
+    std::vector<std::string> files;
+    std::vector<std::string> dicomdirs;
+    for (const auto& path : paths) {
+        if (ascii_upper(path_basename(path)) == "DICOMDIR")
+            dicomdirs.push_back(path);
+        else
+            files.push_back(path);
+    }
+    if (!files.empty())
+        load_paths_async(files, false);
+    if (!dicomdirs.empty())
+        load_paths_async(dicomdirs, true);
+}
+
+// ---------------------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------------------
+
+void MainWindow::init_actions()
+{
+    // --- Window actions ("win." prefix) ---
+    m_win_actions = Gio::SimpleActionGroup::create();
+    m_win_actions->add_action("open-file", [this]() { on_open_file(); });
+    m_win_actions->add_action("open-dicomdir", [this]() { on_open_dicomdir(); });
+    m_win_actions->add_action("fullscreen", [this]() { on_fullscreen(); });
+    for (const char* name : {"layout-auto", "layout-1x1", "layout-2x2",
+                             "layout-3x3", "layout-2x3", "layout-3x2"}) {
+        const Glib::ustring action_name(name);
+        m_win_actions->add_action(action_name, [this, action_name]() {
+            on_layout_action(action_name);
+        });
+    }
+    m_action_fetch = m_win_actions->add_action("fetch", [this]() { on_fetch(); });
+    m_action_store = m_win_actions->add_action("store", [this]() { on_store(); });
+    m_action_window_level =
+        m_win_actions->add_action("window-level", [this]() { on_window_level(); });
+
+    insert_action_group("win", m_win_actions);
+
+    // --- Application actions ("app." prefix) ---
+    m_app->add_action("about", [this]() { show_about_dialog(*this); });
+    m_app->add_action("preferences", [this]() { on_settings(); });
+    m_app->add_action("quit", [this]() { close(); });
+
+    update_action_states();
+}
+
+void MainWindow::init_menu()
+{
+    auto menu = Gio::Menu::create();
+
+    auto file_section = Gio::Menu::create();
+    file_section->append(gettext("Open DICOM File…"), "win.open-file");
+    file_section->append(gettext("Open DICOMDIR…"), "win.open-dicomdir");
+    menu->append_section(file_section);
+
+    auto view_section = Gio::Menu::create();
+    view_section->append(gettext("Fullscreen"), "win.fullscreen");
+    menu->append_section(view_section);
+
+    auto settings_section = Gio::Menu::create();
+    settings_section->append(gettext("Preferences"), "app.preferences");
+    menu->append_section(settings_section);
+
+    auto help_section = Gio::Menu::create();
+    help_section->append(gettext("About Aeskulap"), "app.about");
+    help_section->append(gettext("Quit"), "app.quit");
+    menu->append_section(help_section);
+
+    if (m_menu_button != nullptr)
+        m_menu_button->set_menu_model(menu);
+
+    // Layout submenu of the tiler toolbar button.
+    auto layout_menu = Gio::Menu::create();
+    layout_menu->append(gettext("Automatic"), "win.layout-auto");
+    layout_menu->append(gettext("1 × 1"), "win.layout-1x1");
+    layout_menu->append(gettext("2 × 2"), "win.layout-2x2");
+    layout_menu->append(gettext("3 × 3"), "win.layout-3x3");
+    layout_menu->append(gettext("2 × 3"), "win.layout-2x3");
+    layout_menu->append(gettext("3 × 2"), "win.layout-3x2");
+    if (m_button_layout != nullptr)
+        m_button_layout->set_menu_model(layout_menu);
+
+    m_app->set_accels_for_action("app.quit", {"<Ctrl>q"});
+    m_app->set_accels_for_action("app.preferences", {"<Ctrl>p"});
+    m_app->set_accels_for_action("win.open-file", {"<Ctrl>o"});
+    m_app->set_accels_for_action("win.fullscreen", {"F11"});
+}
+
+void MainWindow::init_study_list()
+{
+    m_store = Gio::ListStore<StoreItem>::create();
+    m_selection = Gtk::SingleSelection::create(m_store);
+    m_selection->set_autoselect(false);
+    m_selection->set_can_unselect(true);
+
+    auto* list = m_builder->get_widget<Gtk::ColumnView>("studylist");
+    if (list == nullptr)
+        return;
+    list->set_model(m_selection);
+
+    list->append_column(make_text_column(gettext("Patient"), [this](std::size_t i) {
+        const auto row = row_at(static_cast<guint>(i));
+        if (!row)
+            return Glib::ustring();
+        return row->is_query ? Glib::ustring(row->query->patientName)
+                             : Glib::ustring(row->study->patientName);
+    }));
+    list->append_column(make_text_column(gettext("Patient ID"), [this](std::size_t i) {
+        const auto row = row_at(static_cast<guint>(i));
+        if (!row)
+            return Glib::ustring();
+        return row->is_query ? Glib::ustring(row->query->patientId)
+                             : Glib::ustring(row->study->patientId);
+    }));
+    list->append_column(make_text_column(gettext("Date"), [this](std::size_t i) {
+        const auto row = row_at(static_cast<guint>(i));
+        if (!row)
+            return Glib::ustring();
+        return format_dicom_date(row->is_query ? Glib::ustring(row->query->studyDate)
+                                               : Glib::ustring(row->study->studyDate));
+    }));
+    list->append_column(make_text_column(gettext("Description"), [this](std::size_t i) {
+        const auto row = row_at(static_cast<guint>(i));
+        if (!row)
+            return Glib::ustring();
+        return row->is_query ? Glib::ustring(row->query->studyDescription)
+                             : Glib::ustring(row->study->studyDescription);
+    }));
+    list->append_column(make_text_column(gettext("Images"), [this](std::size_t i) {
+        const auto row = row_at(static_cast<guint>(i));
+        if (!row)
+            return Glib::ustring();
+        if (row->is_query)
+            return row->query->numberOfInstances > 0
+                       ? Glib::ustring::format(row->query->numberOfInstances)
+                       : Glib::ustring();
+        return Glib::ustring::format(row->study->instanceCount());
+    }));
+
+    list->signal_activate().connect(
+        [this](guint position) { on_list_activated(position); });
+    m_selection->signal_selection_changed().connect(
+        [this](guint, guint) { on_list_cursor_changed(); });
+}
+
+void MainWindow::init_viewer()
+{
+    m_tiler = std::make_unique<Aeskulap::Tiler>();
+    if (m_tiler_box != nullptr)
+        m_tiler_box->append(*m_tiler);
+
+    m_series_view = std::make_unique<Aeskulap::SeriesView>();
+    if (m_series_view) {
+        m_series_view->set_visible(false);
+        m_series_view->set_size_request(-1, 170);
+    }
+    if (m_viewer != nullptr && m_series_view)
+        m_viewer->append(*m_series_view);
+}
+
+void MainWindow::connect_signals()
+{
+    if (m_button_echo != nullptr)
+        m_button_echo->signal_clicked().connect([this]() { on_echo(); });
+    if (m_button_filter_search != nullptr)
+        m_button_filter_search->signal_clicked().connect([this]() { on_search(); });
+    if (m_button_filter_clear != nullptr)
+        m_button_filter_clear->signal_clicked().connect([this]() { on_clear_filters(); });
+    if (m_button_show_local != nullptr)
+        m_button_show_local->signal_clicked().connect([this]() { on_show_local(); });
+    if (m_button_remove_study != nullptr)
+        m_button_remove_study->signal_clicked().connect([this]() { on_remove_study(); });
+
+    // Tool toggle buttons: mutually exclusive, the active one cannot be
+    // toggled off.
+    auto tool_toggle = [this](Gtk::ToggleButton* button, Aeskulap::Display::Tool tool) {
+        if (button == nullptr)
+            return;
+        button->signal_toggled().connect([this, button, tool]() {
+            if (m_updating_tool_buttons)
+                return;
+            if (button->get_active()) {
+                set_active_tool(tool);
+            } else {
+                m_updating_tool_buttons = true;
+                button->set_active(true);
+                m_updating_tool_buttons = false;
+            }
+        });
+    };
+    tool_toggle(m_tool_navigate, Aeskulap::Display::Tool::Navigate);
+    tool_toggle(m_tool_windowlevel, Aeskulap::Display::Tool::WindowLevel);
+    tool_toggle(m_tool_valuepick, Aeskulap::Display::Tool::ValuePick);
+    tool_toggle(m_tool_cursor, Aeskulap::Display::Tool::Cursor);
+
+    if (m_combo_series != nullptr) {
+        m_combo_series->signal_changed().connect([this]() {
+            const int index = m_combo_series->get_active_row_number();
+            if (index >= 0)
+                show_series(index);
+        });
+    }
+
+    if (m_series_view) {
+        m_series_view->signalActiveChanged.connect([this](int index) {
+            set_status(gettext("Image ") + std::to_string(index + 1));
+        });
+    }
+
+    // Pool changes may originate from worker threads (Pool::loadFile runs
+    // the loaders synchronously), so always marshal the refresh.
+    m_pool_changed_connection = Aeskulap::Pool::instance().studiesChanged.connect([this]() {
+        make_dispatcher([this]() {
+            if (!m_showing_query_results)
+                refresh_local_list();
+        });
+    });
+
+    // Settings mutations happen on the main thread (dialogs), so a direct
+    // refresh is safe.
+    m_settings_changed_connection =
+        Aeskulap::Settings::instance().changed.connect([this]() {
+            refresh_server_combo();
+        });
+}
+
+// ---------------------------------------------------------------------------
+// Study list
+// ---------------------------------------------------------------------------
+
+void MainWindow::rebuild_list(std::vector<std::shared_ptr<RowData>> rows)
+{
+    m_rows = std::move(rows);
+    m_store->remove_all();
+    for (std::size_t i = 0; i < m_rows.size(); ++i)
+        m_store->append(std::make_shared<StoreItem>());
+    update_action_states();
+}
+
+void MainWindow::refresh_local_list()
+{
+    std::vector<std::shared_ptr<RowData>> rows;
+    for (const auto& study : Aeskulap::Pool::instance().studies()) {
+        auto row = std::make_shared<RowData>();
+        row->is_query = false;
+        row->study = study;
+        rows.push_back(std::move(row));
+    }
+    m_showing_query_results = false;
+    rebuild_list(std::move(rows));
+}
+
+void MainWindow::fill_query_list(const std::vector<Aeskulap::QueryResult>& results)
+{
+    std::vector<std::shared_ptr<RowData>> rows;
+    rows.reserve(results.size());
+    for (const auto& query : results) {
+        auto row = std::make_shared<RowData>();
+        row->is_query = true;
+        row->query = std::make_shared<Aeskulap::QueryResult>(query);
+        rows.push_back(std::move(row));
+    }
+    m_showing_query_results = true;
+    rebuild_list(std::move(rows));
+    set_status(gettext("Query results: ") + std::to_string(results.size()));
+}
+
+std::shared_ptr<MainWindow::RowData> MainWindow::row_at(guint position) const
+{
+    if (position < m_rows.size())
+        return m_rows[position];
+    return nullptr;
+}
+
+std::shared_ptr<MainWindow::RowData> MainWindow::selected_row() const
+{
+    if (!m_selection)
+        return nullptr;
+    return row_at(m_selection->get_selected());
+}
+
+void MainWindow::on_list_activated(guint position)
+{
+    const auto row = row_at(position);
+    if (!row)
+        return;
+    if (row->is_query)
+        fetch_query_result(row->query);
+    else if (row->study)
+        open_study(row->study);
+}
+
+void MainWindow::on_list_cursor_changed()
+{
+    update_action_states();
+}
+
+void MainWindow::update_action_states()
+{
+    const auto row = selected_row();
+    const bool has_query = row != nullptr && row->is_query;
+    const bool has_local = row != nullptr && !row->is_query;
+
+    if (m_action_fetch != nullptr)
+        m_action_fetch->set_enabled(has_query);
+    if (m_action_store != nullptr)
+        m_action_store->set_enabled(has_local);
+    if (m_action_window_level != nullptr)
+        m_action_window_level->set_enabled(m_current_study != nullptr);
+    if (m_button_remove_study != nullptr)
+        m_button_remove_study->set_sensitive(has_local);
+}
+
+// ---------------------------------------------------------------------------
+// Servers
+// ---------------------------------------------------------------------------
+
+void MainWindow::refresh_server_combo()
+{
+    if (m_combo_server == nullptr)
+        return;
+    m_combo_server->remove_all();
+    for (const auto& server : Aeskulap::Settings::instance().servers()) {
+        m_combo_server->append(
+            Glib::ustring(server.title) + " (" + server.hostname + ":" +
+            std::to_string(server.port) + ")");
+    }
+}
+
+Aeskulap::Server MainWindow::selected_server() const
+{
+    Aeskulap::Server server;
+    if (m_combo_server == nullptr)
+        return server;
+    const int row = m_combo_server->get_active_row_number();
+    const auto& servers = Aeskulap::Settings::instance().servers();
+    if (row < 0 || static_cast<std::size_t>(row) >= servers.size())
+        return server;
+    return servers[static_cast<std::size_t>(row)];
+}
+
+// ---------------------------------------------------------------------------
+// Viewer
+// ---------------------------------------------------------------------------
+
+void MainWindow::open_study(const std::shared_ptr<Aeskulap::Study>& study)
+{
+    if (!study)
+        return;
+    m_current_study = study;
+    m_current_series_index = -1;
+    m_single_view = false;
+    m_visible_instances.clear();
+
+    if (m_combo_series != nullptr) {
+        m_combo_series->remove_all();
+        for (std::size_t i = 0; i < study->series.size(); ++i) {
+            const auto& series = study->series[i];
+            m_combo_series->append(
+                std::to_string(i + 1) + ". " + series.modality + " — " +
+                series.description + " (" +
+                std::to_string(series.instances.size()) + ")");
+        }
+        if (!study->series.empty())
+            m_combo_series->set_active(0);
+    }
+
+    set_status(Glib::ustring(study->patientName) + " — " +
+               Glib::ustring(study->studyDescription));
+
+    if (!study->series.empty())
+        show_series(0);
+    else
+        populate_tiler();
+
+    update_action_states();
+}
+
+void MainWindow::show_series(int index)
+{
+    if (!m_current_study || index < 0 ||
+        index >= static_cast<int>(m_current_study->series.size()))
+        return;
+
+    m_current_series_index = index;
+    m_single_view = false;
+    const auto& series = m_current_study->series[static_cast<std::size_t>(index)];
+    m_visible_instances = series.instances;
+
+    // Filmstrip: SeriesView owns one Display per instance. The shared_ptr
+    // aliases the series element inside the study (study outlives the view).
+    if (m_series_view) {
+        auto series_ptr = std::shared_ptr<Aeskulap::Series>(
+            m_current_study, &m_current_study->series[static_cast<std::size_t>(index)]);
+        m_series_view->setSeries(series_ptr);
+
+        const auto window_level = preset_window_level(series);
+        for (const auto& display : m_series_view->displays()) {
+            if (!display)
+                continue;
+            display->setWindowLevel(window_level);
+            display->setTool(m_current_tool);
+            wire_display(*display);
+        }
+        m_series_view->set_visible(true);
+    }
+
+    populate_tiler();
+    update_action_states();
+}
+
+void MainWindow::populate_tiler()
+{
+    if (!m_tiler)
+        return;
+    const int count = static_cast<int>(m_visible_instances.size());
+    if (m_single_view)
+        m_tiler->setLayout(1, 1);
+    else
+        m_tiler->autoLayout(std::max(1, std::min(count, 9)));
+    fill_tiler();
+}
+
+void MainWindow::fill_tiler()
+{
+    if (!m_tiler)
+        return;
+
+    Aeskulap::WindowLevel window_level;
+    if (m_current_study && m_current_series_index >= 0 &&
+        m_current_series_index < static_cast<int>(m_current_study->series.size())) {
+        window_level = preset_window_level(
+            m_current_study->series[static_cast<std::size_t>(m_current_series_index)]);
+    }
+
+    const int count = static_cast<int>(m_visible_instances.size());
+    for (int i = 0; i < m_tiler->displayCount(); ++i) {
+        auto& display = m_tiler->display(i);
+        if (i < count) {
+            display.setInstance(m_visible_instances[static_cast<std::size_t>(i)]);
+            display.setWindowLevel(window_level);
+        } else {
+            display.setInstance(nullptr);
+        }
+        display.setTool(m_current_tool);
+        wire_display(display);
+    }
+}
+
+void MainWindow::wire_display(Aeskulap::Display& display)
+{
+    // Window/level changes are synchronised across all displays.
+    display.signalWindowLevelChanged.connect(
+        [this, &display](double center, double width) {
+            if (m_syncing_window_level)
+                return;
+            auto window_level = display.windowLevel();
+            window_level.center = center;
+            window_level.width = width;
+            m_syncing_window_level = true;
+            apply_window_level(window_level, &display);
+            m_syncing_window_level = false;
+            set_status(gettext("Window width ") +
+                       std::to_string(static_cast<int>(width)) + gettext(", center ") +
+                       std::to_string(static_cast<int>(center)));
+        });
+
+    display.signalValuePicked.connect([this](double nx, double ny, int value) {
+        set_status(gettext("Value ") + std::to_string(value) + gettext(" at (") +
+                   std::to_string(static_cast<int>(nx * 100)) + gettext("%, ") +
+                   std::to_string(static_cast<int>(ny * 100)) + gettext("%)"));
+    });
+
+    // 3D-cursor synchronisation between displays.
+    display.signalCursorMoved.connect([this, &display](double nx, double ny) {
+        if (m_syncing_cursor)
+            return;
+        m_syncing_cursor = true;
+        for (auto* other : all_displays()) {
+            if (other != &display)
+                other->setCursorOverlay(true, nx, ny);
+        }
+        m_syncing_cursor = false;
+    });
+
+    display.signalFrameChanged.connect([this, &display](int frame) {
+        const auto instance = display.instance();
+        if (instance)
+            set_status(gettext("Frame ") + std::to_string(frame + 1) +
+                       gettext(" of ") + std::to_string(instance->frameCount()));
+    });
+
+    // Double click toggles single-image view (old ADisplay behaviour).
+    display.signalDoubleClicked.connect([this, &display]() {
+        const auto instance = display.instance();
+        if (!instance)
+            return;
+        if (!m_single_view) {
+            if (m_tiler) {
+                m_saved_columns = m_tiler->columns();
+                m_saved_rows = m_tiler->rows();
+            }
+            m_single_view = true;
+            m_visible_instances = {instance};
+        } else {
+            m_single_view = false;
+            if (m_current_study && m_current_series_index >= 0 &&
+                m_current_series_index <
+                    static_cast<int>(m_current_study->series.size())) {
+                m_visible_instances =
+                    m_current_study->series[static_cast<std::size_t>(m_current_series_index)]
+                        .instances;
+            }
+        }
+        populate_tiler();
+    });
+}
+
+std::vector<Aeskulap::Display*> MainWindow::all_displays()
+{
+    std::vector<Aeskulap::Display*> result;
+    if (m_tiler) {
+        for (int i = 0; i < m_tiler->displayCount(); ++i)
+            result.push_back(&m_tiler->display(i));
+    }
+    if (m_series_view) {
+        for (const auto& display : m_series_view->displays()) {
+            if (display)
+                result.push_back(display.get());
+        }
+    }
+    return result;
+}
+
+Aeskulap::WindowLevel MainWindow::preset_window_level(const Aeskulap::Series& series) const
+{
+    Aeskulap::WindowLevel window_level;  // 0/0 = dataset default
+    Aeskulap::WindowLevelPreset preset;
+    if (Aeskulap::Settings::instance().findPreset(series.modality, series.description,
+                                                  preset)) {
+        window_level.center = preset.center;
+        window_level.width = preset.width;
+    }
+    return window_level;
+}
+
+void MainWindow::apply_window_level(const Aeskulap::WindowLevel& window_level,
+                                    Aeskulap::Display* skip)
+{
+    for (auto* display : all_displays()) {
+        if (display != skip)
+            display->setWindowLevel(window_level);
+    }
+}
+
+void MainWindow::set_active_tool(Aeskulap::Display::Tool tool)
+{
+    m_current_tool = tool;
+    for (auto* display : all_displays())
+        display->setTool(tool);
+    if (tool != Aeskulap::Display::Tool::Cursor) {
+        for (auto* display : all_displays())
+            display->setCursorOverlay(false, 0, 0);
+    }
+    update_tool_buttons();
+}
+
+void MainWindow::update_tool_buttons()
+{
+    m_updating_tool_buttons = true;
+    if (m_tool_navigate != nullptr)
+        m_tool_navigate->set_active(m_current_tool == Aeskulap::Display::Tool::Navigate);
+    if (m_tool_windowlevel != nullptr)
+        m_tool_windowlevel->set_active(
+            m_current_tool == Aeskulap::Display::Tool::WindowLevel);
+    if (m_tool_valuepick != nullptr)
+        m_tool_valuepick->set_active(
+            m_current_tool == Aeskulap::Display::Tool::ValuePick);
+    if (m_tool_cursor != nullptr)
+        m_tool_cursor->set_active(m_current_tool == Aeskulap::Display::Tool::Cursor);
+    m_updating_tool_buttons = false;
+}
+
+void MainWindow::apply_layout(int columns, int rows)
+{
+    m_single_view = false;
+    if (m_tiler != nullptr && columns > 0 && rows > 0) {
+        m_tiler->setLayout(columns, rows);
+        fill_tiler();
+    }
+}
+
+void MainWindow::apply_auto_layout()
+{
+    populate_tiler();
+}
+
+// ---------------------------------------------------------------------------
+// Actions
+// ---------------------------------------------------------------------------
+
+void MainWindow::on_open_file()
+{
+    auto paths = choose_dicom_files(*this, gettext("Open DICOM file"));
+    if (!paths.empty())
+        load_paths_async(paths, false);
+}
+
+void MainWindow::on_open_dicomdir()
+{
+    auto paths = choose_dicom_files(*this, gettext("Open DICOMDIR"));
+    if (!paths.empty())
+        load_paths_async(paths, true);
+}
+
+void MainWindow::on_search()
+{
+    const auto server = selected_server();
+    if (server.hostname.empty()) {
+        show_message_dialog(this, Gtk::MessageType::WARNING,
+                            gettext("Select a server first."));
+        return;
+    }
+
+    Aeskulap::QueryParameters params;
+    if (m_entry_filter_name != nullptr)
+        params.patientName = m_entry_filter_name->get_text();
+    if (m_entry_filter_patientid != nullptr)
+        params.patientId = m_entry_filter_patientid->get_text();
+    if (m_entry_filter_accessionnumber != nullptr)
+        params.accessionNumber = m_entry_filter_accessionnumber->get_text();
+    if (m_entry_filter_modality != nullptr)
+        params.modality = m_entry_filter_modality->get_text();
+    if (m_entry_filter_studydescription != nullptr)
+        params.studyDescription = m_entry_filter_studydescription->get_text();
+    if (m_entry_filter_datefrom != nullptr)
+        params.studyDateFrom = m_entry_filter_datefrom->get_text();
+    if (m_entry_filter_dateto != nullptr)
+        params.studyDateTo = m_entry_filter_dateto->get_text();
+
+    set_busy(true);
+    set_status(gettext("Querying ") + Glib::ustring(server.title) + "…");
+
+    struct Payload {
+        std::vector<Aeskulap::QueryResult> results;
+        std::string error;
+    };
+    auto payload = std::make_shared<Payload>();
+    auto dispatcher = make_dispatcher([this, payload]() {
+        set_busy(false);
+        if (!payload->error.empty()) {
+            set_status(gettext("Query failed"));
+            show_message_dialog(this, Gtk::MessageType::ERROR,
+                                gettext("Study query failed"), payload->error);
+            return;
+        }
+        fill_query_list(payload->results);
+    });
+
+    Aeskulap::Network::instance().find(
+        server, params,
+        [payload, dispatcher](std::vector<Aeskulap::QueryResult> results,
+                              std::string error) {
+            payload->results = std::move(results);
+            payload->error = std::move(error);
+            dispatcher->emit();
+        });
+}
+
+void MainWindow::on_clear_filters()
+{
+    for (Gtk::Entry* entry : {m_entry_filter_name, m_entry_filter_patientid,
+                              m_entry_filter_accessionnumber, m_entry_filter_modality,
+                              m_entry_filter_studydescription, m_entry_filter_datefrom,
+                              m_entry_filter_dateto}) {
+        if (entry != nullptr)
+            entry->set_text({});
+    }
+}
+
+void MainWindow::on_show_local()
+{
+    refresh_local_list();
+    set_status(gettext("Showing local studies"));
+}
+
+void MainWindow::on_echo()
+{
+    const auto server = selected_server();
+    if (server.hostname.empty()) {
+        show_message_dialog(this, Gtk::MessageType::WARNING,
+                            gettext("Select a server first."));
+        return;
+    }
+
+    set_busy(true);
+    set_status(gettext("Testing connection…"));
+
+    struct Payload {
+        bool ok = false;
+        std::string error;
+    };
+    auto payload = std::make_shared<Payload>();
+    auto dispatcher = make_dispatcher([this, payload]() {
+        set_busy(false);
+        set_status(payload->ok ? gettext("C-ECHO successful")
+                               : gettext("C-ECHO failed"));
+        if (!payload->ok)
+            show_message_dialog(this, Gtk::MessageType::ERROR,
+                                gettext("C-ECHO failed"), payload->error);
+    });
+
+    // Network::echo() blocks; run it on a worker thread.
+    std::thread([server, payload, dispatcher]() {
+        std::string error;
+        payload->ok = Aeskulap::Network::instance().echo(server, &error);
+        payload->error = std::move(error);
+        dispatcher->emit();
+    }).detach();
+}
+
+void MainWindow::on_fetch()
+{
+    const auto row = selected_row();
+    if (!row || !row->is_query) {
+        show_message_dialog(this, Gtk::MessageType::WARNING,
+                            gettext("Select a query result to fetch first."));
+        return;
+    }
+    fetch_query_result(row->query);
+}
+
+void MainWindow::fetch_query_result(const std::shared_ptr<Aeskulap::QueryResult>& query)
+{
+    if (!query)
+        return;
+    const auto server = query->server;
+    if (server.hostname.empty()) {
+        show_message_dialog(this, Gtk::MessageType::WARNING,
+                            gettext("This query result has no server information."));
+        return;
+    }
+
+    set_busy(true);
+    m_progress->begin(gettext("Fetching study…"));
+
+    struct Payload {
+        std::mutex mutex;
+        int done = 0;
+        int total = 0;
+        std::string message;
+        std::shared_ptr<Aeskulap::Study> study;
+        std::string error;
+        bool finished = false;
+    };
+    auto payload = std::make_shared<Payload>();
+
+    // One dispatcher for the whole job: progress reports re-emit it, the
+    // final callback sets `finished` and emits once more.
+    auto dispatcher = std::make_shared<Glib::Dispatcher>();
+    keep_dispatcher_alive(dispatcher);
+    auto weak = std::weak_ptr<Glib::Dispatcher>(dispatcher);
+    dispatcher->connect([this, payload, weak]() {
+        std::lock_guard<std::mutex> lock(payload->mutex);
+        if (!payload->finished) {
+            m_progress->update(payload->done, payload->total, payload->message);
+            return;
+        }
+        if (auto alive = weak.lock())
+            release_dispatcher(alive);
+        m_progress->end();
+        set_busy(false);
+        if (!payload->study) {
+            set_status(gettext("Fetch failed"));
+            show_message_dialog(this, Gtk::MessageType::ERROR,
+                                gettext("Could not fetch study"), payload->error);
+            return;
+        }
+        const auto study = payload->study;
+        set_status(gettext("Study fetched."));
+        // addStudy() emits studiesChanged, but the query-results view is
+        // still active, so switch to the local list explicitly.
+        Aeskulap::Pool::instance().addStudy(study);
+        refresh_local_list();
+        open_study(study);
+    });
+
+    Aeskulap::Network::instance().fetch(
+        server, *query,
+        [payload, dispatcher](int done, int total, const std::string& message) {
+            std::lock_guard<std::mutex> lock(payload->mutex);
+            payload->done = done;
+            payload->total = total;
+            payload->message = message;
+            dispatcher->emit();
+        },
+        [payload, dispatcher](std::shared_ptr<Aeskulap::Study> study,
+                              std::string error) {
+            std::lock_guard<std::mutex> lock(payload->mutex);
+            payload->study = std::move(study);
+            payload->error = std::move(error);
+            payload->finished = true;
+            dispatcher->emit();
+        });
+}
+
+void MainWindow::on_store()
+{
+    const auto row = selected_row();
+    if (!row || row->is_query || !row->study) {
+        show_message_dialog(this, Gtk::MessageType::WARNING,
+                            gettext("Select a local study to push first."));
+        return;
+    }
+    const auto server = selected_server();
+    if (server.hostname.empty()) {
+        show_message_dialog(this, Gtk::MessageType::WARNING,
+                            gettext("Select a server first."));
+        return;
+    }
+
+    const auto study = row->study;
+    set_busy(true);
+    m_progress->begin(gettext("Pushing study…"));
+
+    struct Payload {
+        std::mutex mutex;
+        int done = 0;
+        int total = 0;
+        std::string message;
+        std::string error;
+        bool finished = false;
+    };
+    auto payload = std::make_shared<Payload>();
+
+    auto dispatcher = std::make_shared<Glib::Dispatcher>();
+    keep_dispatcher_alive(dispatcher);
+    auto weak = std::weak_ptr<Glib::Dispatcher>(dispatcher);
+    dispatcher->connect([this, payload, weak]() {
+        std::lock_guard<std::mutex> lock(payload->mutex);
+        if (!payload->finished) {
+            m_progress->update(payload->done, payload->total, payload->message);
+            return;
+        }
+        if (auto alive = weak.lock())
+            release_dispatcher(alive);
+        m_progress->end();
+        set_busy(false);
+        if (!payload->error.empty()) {
+            set_status(gettext("Push failed"));
+            show_message_dialog(this, Gtk::MessageType::ERROR,
+                                gettext("Could not push study"), payload->error);
+            return;
+        }
+        set_status(gettext("Study pushed."));
+    });
+
+    Aeskulap::Network::instance().store(
+        server, *study,
+        [payload, dispatcher](int done, int total, const std::string& message) {
+            std::lock_guard<std::mutex> lock(payload->mutex);
+            payload->done = done;
+            payload->total = total;
+            payload->message = message;
+            dispatcher->emit();
+        },
+        [payload, dispatcher](std::string error) {
+            std::lock_guard<std::mutex> lock(payload->mutex);
+            payload->error = std::move(error);
+            payload->finished = true;
+            dispatcher->emit();
+        });
+}
+
+void MainWindow::on_remove_study()
+{
+    const auto row = selected_row();
+    if (!row || row->is_query || !row->study)
+        return;
+
+    const auto& studies = Aeskulap::Pool::instance().studies();
+    for (std::size_t i = 0; i < studies.size(); ++i) {
+        if (studies[i] == row->study) {
+            Aeskulap::Pool::instance().removeStudy(i);
+            break;
+        }
+    }
+    // studiesChanged triggers the list refresh.
+}
+
+void MainWindow::on_window_level()
+{
+    WindowLevelDialog dialog(*this);
+    Aeskulap::WindowLevelPreset preset;
+    if (!dialog.run(&preset))
+        return;
+
+    Aeskulap::WindowLevel window_level;
+    window_level.center = preset.center;
+    window_level.width = preset.width;
+    m_syncing_window_level = true;
+    for (auto* display : all_displays())
+        display->setWindowLevel(window_level);
+    m_syncing_window_level = false;
+
+    set_status(gettext("Applied window/level preset “") + preset.name + gettext("”."));
+}
+
+void MainWindow::on_settings()
+{
+    SettingsDialog dialog(*this);
+    dialog.run();
+    // Settings::changed already refreshed the server combo; re-read the
+    // list in case servers/presets were edited.
+    refresh_server_combo();
+}
+
+void MainWindow::on_fullscreen()
+{
+    if (is_fullscreen())
+        unfullscreen();
+    else
+        fullscreen();
+}
+
+void MainWindow::on_layout_action(const Glib::ustring& name)
+{
+    if (name == "auto") {
+        m_single_view = false;
+        populate_tiler();
+    } else if (name == "1x1") {
+        apply_layout(1, 1);
+    } else if (name == "2x2") {
+        apply_layout(2, 2);
+    } else if (name == "3x3") {
+        apply_layout(3, 3);
+    } else if (name == "2x3") {
+        apply_layout(2, 3);
+    } else if (name == "3x2") {
+        apply_layout(3, 2);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Async loading
+// ---------------------------------------------------------------------------
+
+void MainWindow::load_paths_async(std::vector<std::string> paths, bool dicomdir)
+{
+    set_busy(true);
+    m_progress->begin(dicomdir ? gettext("Loading DICOMDIR…")
+                               : gettext("Loading DICOM files…"));
+
+    struct Payload {
+        std::mutex mutex;
+        int done = 0;
+        int total = 0;
+        std::string message;
+        std::vector<std::string> errors;
+        std::shared_ptr<Aeskulap::Study> last_study;
+        bool finished = false;
+    };
+    auto payload = std::make_shared<Payload>();
+    payload->total = static_cast<int>(paths.size());
+
+    auto dispatcher = std::make_shared<Glib::Dispatcher>();
+    keep_dispatcher_alive(dispatcher);
+    auto weak = std::weak_ptr<Glib::Dispatcher>(dispatcher);
+    dispatcher->connect([this, payload, weak]() {
+        std::lock_guard<std::mutex> lock(payload->mutex);
+        if (!payload->finished) {
+            m_progress->update(payload->done, payload->total, payload->message);
+            return;
+        }
+        if (auto alive = weak.lock())
+            release_dispatcher(alive);
+        m_progress->end();
+        set_busy(false);
+
+        if (!payload->errors.empty()) {
+            Glib::ustring detail;
+            for (const auto& error : payload->errors)
+                detail += error + "\n";
+            show_message_dialog(this, Gtk::MessageType::ERROR,
+                                gettext("Loading failed for some files"), detail);
+        }
+        if (payload->last_study) {
+            set_status(gettext("Loading complete."));
+            // The pool signal may already have refreshed the list; make
+            // sure we end up showing local studies and open the last one.
+            refresh_local_list();
+            open_study(payload->last_study);
+        }
+    });
+
+    std::thread([paths, payload, dispatcher, dicomdir]() {
+        auto& pool = Aeskulap::Pool::instance();
+        auto report = [payload, dispatcher](int done, int total,
+                                            const std::string& message) {
+            std::lock_guard<std::mutex> lock(payload->mutex);
+            payload->done = done;
+            payload->total = total;
+            payload->message = message;
+            dispatcher->emit();
+        };
+
+        for (const auto& path : paths) {
+            if (dicomdir) {
+                std::string error;
+                auto studies = pool.loadDicomDir(path, &error, report);
+                if (!studies.empty())
+                    payload->last_study = studies.back();
+                if (!error.empty()) {
+                    std::lock_guard<std::mutex> lock(payload->mutex);
+                    payload->errors.push_back(error);
+                }
+            } else {
+                auto study = pool.loadFile(path, report);
+                if (!study) {
+                    std::lock_guard<std::mutex> lock(payload->mutex);
+                    payload->errors.push_back(path);
+                } else {
+                    payload->last_study = study;
+                }
+            }
+            std::lock_guard<std::mutex> lock(payload->mutex);
+            ++payload->done;
+        }
+
+        payload->finished = true;
+        dispatcher->emit();
+    }).detach();
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+void MainWindow::set_status(const Glib::ustring& text)
+{
+    if (m_status_label != nullptr)
+        m_status_label->set_text(text);
+}
+
+void MainWindow::set_busy(bool busy)
+{
+    if (m_busy_spinner == nullptr)
+        return;
+    if (busy)
+        m_busy_spinner->start();
+    else
+        m_busy_spinner->stop();
+}
+
+void MainWindow::keep_dispatcher_alive(const Glib::RefPtr<Glib::Dispatcher>& dispatcher)
+{
+    m_active_dispatchers.push_back(dispatcher);
+}
+
+void MainWindow::release_dispatcher(const Glib::RefPtr<Glib::Dispatcher>& dispatcher)
+{
+    auto& list = m_active_dispatchers;
+    list.erase(std::remove(list.begin(), list.end(), dispatcher), list.end());
+}
+
+Glib::RefPtr<Glib::Dispatcher> MainWindow::make_dispatcher(
+    std::function<void()> handler)
+{
+    auto dispatcher = std::make_shared<Glib::Dispatcher>();
+    keep_dispatcher_alive(dispatcher);
+    auto weak = std::weak_ptr<Glib::Dispatcher>(dispatcher);
+    dispatcher->connect([this, weak, handler = std::move(handler)]() {
+        handler();
+        // One-shot: drop the keep-alive reference once the handler ran.
+        if (auto alive = weak.lock())
+            release_dispatcher(alive);
+    });
+    return dispatcher;
+}

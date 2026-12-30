@@ -1,11 +1,446 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- PLACEHOLDER (Phase 0): the app-shell agent replaces this with the real
-     main window UI converted from the old src/aeskulap.glade
-     (glade-2 format). Keep widget ids stable once other code depends on
-     them; Gtk::Builder loads this from the GResource bundle at runtime. -->
+<!--
+  Aeskulap main window content (rewrite).
+
+  Loaded via Gtk::Builder::create_from_resource(
+      "/org/aeskulap/Aeskulap/ui/mainwindow.ui").
+
+  Top-level objects (assembled by src/mainwindow.cc into a
+  Gtk::ApplicationWindow, since Builder cannot attach the window to the
+  Gtk::Application):
+    headerbar   - GtkHeaderBar, set as the window titlebar
+    content     - GtkBox (vertical), the window's single child
+    studylist   - GtkColumnView, columns attached in C++
+    combo_server / combo_series - populated in C++
+    tiler_box   - container for widgets::Tiler (embedded in C++)
+    series_scroll - container for widgets::SeriesView (embedded in C++)
+
+  Converted from the old src/aeskulap.glade (glade-2) main window.
+-->
 <interface>
-  <requires lib="gtk+" version="4.0"/>
-  <object class="GtkLabel" id="placeholder_label">
-    <property name="label">Aeskulap (rewrite skeleton)</property>
+  <object class="GtkHeaderBar" id="headerbar">
+    <property name="show-title-buttons">True</property>
+    <child type="start">
+      <object class="GtkMenuButton" id="menu_button">
+        <property name="icon-name">open-menu-symbolic</property>
+        <property name="tooltip-text" translatable="yes">Main menu</property>
+      </object>
+    </child>
+  </object>
+
+  <object class="GtkBox" id="content">
+    <property name="orientation">vertical</property>
+
+    <child>
+      <object class="GtkPaned" id="main_paned">
+        <property name="vexpand">True</property>
+        <child>
+          <!-- ======================= sidebar ======================= -->
+          <object class="GtkBox" id="sidebar">
+            <property name="orientation">vertical</property>
+            <property name="spacing">6</property>
+            <property name="width-request">400</property>
+            <property name="margin-start">6</property>
+            <property name="margin-top">6</property>
+            <property name="margin-bottom">6</property>
+
+            <child>
+              <object class="GtkFrame" id="frame_query">
+                <property name="label" translatable="yes">Query network</property>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">6</property>
+                    <property name="margin-start">6</property>
+                    <property name="margin-end">6</property>
+                    <property name="margin-top">6</property>
+                    <property name="margin-bottom">6</property>
+
+                    <child>
+                      <object class="GtkGrid">
+                        <property name="column-spacing">6</property>
+                        <property name="row-spacing">6</property>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Patient name</property>
+                            <property name="halign">start</property>
+                            <layout>
+                              <property name="column">0</property>
+                              <property name="row">0</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="entry_filter_name">
+                            <property name="hexpand">True</property>
+                            <layout>
+                              <property name="column">1</property>
+                              <property name="row">0</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Patient ID</property>
+                            <property name="halign">start</property>
+                            <layout>
+                              <property name="column">0</property>
+                              <property name="row">1</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="entry_filter_patientid">
+                            <layout>
+                              <property name="column">1</property>
+                              <property name="row">1</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Accession number</property>
+                            <property name="halign">start</property>
+                            <layout>
+                              <property name="column">0</property>
+                              <property name="row">2</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="entry_filter_accessionnumber">
+                            <layout>
+                              <property name="column">1</property>
+                              <property name="row">2</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Modality</property>
+                            <property name="halign">start</property>
+                            <layout>
+                              <property name="column">0</property>
+                              <property name="row">3</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="entry_filter_modality">
+                            <property name="placeholder-text" translatable="yes">e.g. CT</property>
+                            <layout>
+                              <property name="column">1</property>
+                              <property name="row">3</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Study description</property>
+                            <property name="halign">start</property>
+                            <layout>
+                              <property name="column">0</property>
+                              <property name="row">4</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="entry_filter_studydescription">
+                            <layout>
+                              <property name="column">1</property>
+                              <property name="row">4</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Study date from</property>
+                            <property name="halign">start</property>
+                            <layout>
+                              <property name="column">0</property>
+                              <property name="row">5</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="entry_filter_datefrom">
+                            <property name="placeholder-text">YYYYMMDD</property>
+                            <layout>
+                              <property name="column">1</property>
+                              <property name="row">5</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Study date to</property>
+                            <property name="halign">start</property>
+                            <layout>
+                              <property name="column">0</property>
+                              <property name="row">6</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="entry_filter_dateto">
+                            <property name="placeholder-text">YYYYMMDD</property>
+                            <layout>
+                              <property name="column">1</property>
+                              <property name="row">6</property>
+                            </layout>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Server</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkComboBoxText" id="combo_server">
+                            <property name="hexpand">True</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <property name="homogeneous">True</property>
+                        <child>
+                          <object class="GtkButton" id="button_echo">
+                            <property name="label" translatable="yes">Test connection</property>
+                            <property name="tooltip-text" translatable="yes">C-ECHO test against the selected server</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="button_filter_search">
+                            <property name="label" translatable="yes">Search</property>
+                            <property name="tooltip-text" translatable="yes">C-FIND study query against the selected server</property>
+                            <style>
+                              <class name="suggested-action"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <property name="homogeneous">True</property>
+                        <child>
+                          <object class="GtkButton" id="button_filter_clear">
+                            <property name="label" translatable="yes">Clear filters</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="button_show_local">
+                            <property name="label" translatable="yes">Local studies</property>
+                            <property name="tooltip-text" translatable="yes">Show the studies loaded in this application instead of the query results</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkFrame" id="frame_studylist">
+                <property name="label" translatable="yes">Studies</property>
+                <property name="vexpand">True</property>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">True</property>
+                    <property name="vexpand">True</property>
+                    <child>
+                      <object class="GtkColumnView" id="studylist">
+                        <property name="hexpand">True</property>
+                        <property name="vexpand">True</property>
+                        <property name="show-column-separators">True</property>
+                        <!-- Columns are attached in C++ (the factories need
+                             the row data owned by MainWindow). -->
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <child>
+          <!-- ======================= viewer area ======================= -->
+          <object class="GtkBox" id="viewer">
+            <property name="orientation">vertical</property>
+
+            <child>
+              <object class="GtkBox" id="toolbar">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">4</property>
+                <property name="margin-start">6</property>
+                <property name="margin-end">6</property>
+                <property name="margin-top">6</property>
+                <child>
+                  <object class="GtkButton" id="button_open_file">
+                    <property name="icon-name">document-open-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Open DICOM file…</property>
+                    <property name="action-name">win.open-file</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="button_open_dicomdir">
+                    <property name="icon-name">document-open-recent-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Open DICOMDIR…</property>
+                    <property name="action-name">win.open-dicomdir</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkSeparator">
+                    <property name="orientation">vertical</property>
+                    <property name="margin-start">4</property>
+                    <property name="margin-end">4</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkToggleButton" id="tool_navigate">
+                    <property name="icon-name">edit-select-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Navigate tool</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkToggleButton" id="tool_windowlevel">
+                    <property name="icon-name">color-select-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Window/level tool (drag to adjust)</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkToggleButton" id="tool_valuepick">
+                    <property name="icon-name">edit-find-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Value pick tool</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkToggleButton" id="tool_cursor">
+                    <property name="icon-name">find-location-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">3D cursor tool</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkSeparator">
+                    <property name="orientation">vertical</property>
+                    <property name="margin-start">4</property>
+                    <property name="margin-end">4</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkMenuButton" id="button_layout">
+                    <property name="icon-name">view-grid-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Tiler layout</property>
+                    <!-- Menu model attached in C++. -->
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkSeparator">
+                    <property name="orientation">vertical</property>
+                    <property name="margin-start">4</property>
+                    <property name="margin-end">4</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label" translatable="yes">Series:</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkComboBoxText" id="combo_series">
+                    <property name="hexpand">True</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="button_windowlevel">
+                    <property name="label" translatable="yes">Window/Level…</property>
+                    <property name="tooltip-text" translatable="yes">Window/level presets</property>
+                    <property name="action-name">win.window-level</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkSeparator">
+                    <property name="orientation">vertical</property>
+                    <property name="margin-start">4</property>
+                    <property name="margin-end">4</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="button_fetch">
+                    <property name="icon-name">document-save-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Fetch the selected query result (C-MOVE)</property>
+                    <property name="action-name">win.fetch</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="button_store">
+                    <property name="icon-name">document-send-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Push the current study to the selected server (C-STORE)</property>
+                    <property name="action-name">win.store</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="button_remove_study">
+                    <property name="icon-name">edit-delete-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Remove the selected study</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- widgets::Tiler is embedded here from C++; the
+                 widgets::SeriesView filmstrip is added below it from
+                 C++ as well (it is itself a Gtk::ScrolledWindow). -->
+            <child>
+              <object class="GtkBox" id="tiler_box">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">True</property>
+                <property name="vexpand">True</property>
+                <property name="margin-start">6</property>
+                <property name="margin-end">6</property>
+                <property name="margin-top">6</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+
+    <child>
+      <object class="GtkBox" id="statusbar">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">6</property>
+        <property name="margin-start">6</property>
+        <property name="margin-end">6</property>
+        <property name="margin-top">3</property>
+        <property name="margin-bottom">3</property>
+        <child>
+          <object class="GtkSpinner" id="busy_spinner"/>
+        </child>
+        <child>
+          <object class="GtkLabel" id="status_label">
+            <property name="halign">start</property>
+            <property name="hexpand">True</property>
+            <property name="ellipsize">end</property>
+            <property name="single-line-mode">True</property>
+            <property name="label" translatable="yes">Ready</property>
+          </object>
+        </child>
+      </object>
+    </child>
   </object>
 </interface>
