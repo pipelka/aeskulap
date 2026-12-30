@@ -8,8 +8,11 @@
 #include "mainwindow.hh"
 
 #include <glibmm/i18n.h>
+#include <gtkmm/cellrendererpixbuf.h>
+#include <gtkmm/cellrenderertext.h>
 #include <gtkmm/headerbar.h>
 #include <gtkmm/paned.h>
+#include <gtkmm/treeviewcolumn.h>
 
 #include <algorithm>
 #include <mutex>
@@ -32,6 +35,62 @@ std::string path_basename(const std::string& path)
 {
     const auto pos = path.find_last_of("/\\");
     return pos == std::string::npos ? path : path.substr(pos + 1);
+}
+
+/// HHMMSS[.fraction] -> HH:MM:SS (passes anything else through).
+Glib::ustring format_dicom_time(const Glib::ustring& time)
+{
+    if (time.size() >= 6 &&
+        time.substr(0, 6).find_first_not_of("0123456789") == Glib::ustring::npos) {
+        return time.substr(0, 2) + ":" + time.substr(2, 2) + ":" + time.substr(4, 2);
+    }
+    return time;
+}
+
+/// "YYYY-MM-DD HH:MM:SS" (empty parts dropped) of one instance's study date.
+Glib::ustring instance_datetime(const Aeskulap::Instance& instance)
+{
+    const auto& info = instance.info();
+    Glib::ustring result = format_dicom_date(info.studyDate);
+    const auto time = format_dicom_time(info.studyTime);
+    if (!time.empty()) {
+        if (!result.empty())
+            result += " ";
+        result += time;
+    }
+    return result;
+}
+
+/// Columns of the study browser tree (see MainWindow::rebuild_tree()).
+struct StudyTreeColumns : Gtk::TreeModelColumnRecord {
+    Gtk::TreeModelColumn<Glib::ustring> icon;
+    Gtk::TreeModelColumn<Glib::ustring> patient;
+    Gtk::TreeModelColumn<Glib::ustring> birth;
+    Gtk::TreeModelColumn<Glib::ustring> description;
+    Gtk::TreeModelColumn<Glib::ustring> modality;
+    Gtk::TreeModelColumn<Glib::ustring> datetime;
+    Gtk::TreeModelColumn<Glib::ustring> station;
+    Gtk::TreeModelColumn<Glib::ustring> server;
+    Gtk::TreeModelColumn<int> payload;  ///< index into MainWindow::m_rows
+
+    StudyTreeColumns()
+    {
+        add(icon);
+        add(patient);
+        add(birth);
+        add(description);
+        add(modality);
+        add(datetime);
+        add(station);
+        add(server);
+        add(payload);
+    }
+};
+
+const StudyTreeColumns& study_columns()
+{
+    static StudyTreeColumns columns;
+    return columns;
 }
 
 }  // namespace
@@ -203,59 +262,59 @@ void MainWindow::init_menu()
 
 void MainWindow::init_study_list()
 {
-    m_store = Gio::ListStore<StoreItem>::create();
-    m_selection = Gtk::SingleSelection::create(m_store);
-    m_selection->set_autoselect(false);
-    m_selection->set_can_unselect(true);
+    const auto& cols = study_columns();
+    m_tree = Gtk::TreeStore::create(cols);
 
-    auto* list = m_builder->get_widget<Gtk::ColumnView>("studylist");
-    if (list == nullptr)
+    m_tree_view = m_builder->get_widget<Gtk::TreeView>("studytree");
+    if (m_tree_view == nullptr)
         return;
-    list->set_model(m_selection);
+    m_tree_view->set_model(m_tree);
+    // Old browser (and the ColumnView it replaced) opened studies on a
+    // single click; GTK4 defaults to double-click only.
+    m_tree_view->set_activate_on_single_click(true);
 
-    list->append_column(make_text_column(gettext("Patient"), [this](std::size_t i) {
-        const auto row = row_at(static_cast<guint>(i));
-        if (!row)
-            return Glib::ustring();
-        return row->is_query ? Glib::ustring(row->query->patientName)
-                             : Glib::ustring(row->study->patientName);
-    }));
-    list->append_column(make_text_column(gettext("Patient ID"), [this](std::size_t i) {
-        const auto row = row_at(static_cast<guint>(i));
-        if (!row)
-            return Glib::ustring();
-        return row->is_query ? Glib::ustring(row->query->patientId)
-                             : Glib::ustring(row->study->patientId);
-    }));
-    list->append_column(make_text_column(gettext("Date"), [this](std::size_t i) {
-        const auto row = row_at(static_cast<guint>(i));
-        if (!row)
-            return Glib::ustring();
-        return format_dicom_date(row->is_query ? Glib::ustring(row->query->studyDate)
-                                               : Glib::ustring(row->study->studyDate));
-    }));
-    list->append_column(make_text_column(gettext("Description"), [this](std::size_t i) {
-        const auto row = row_at(static_cast<guint>(i));
-        if (!row)
-            return Glib::ustring();
-        return row->is_query ? Glib::ustring(row->query->studyDescription)
-                             : Glib::ustring(row->study->studyDescription);
-    }));
-    list->append_column(make_text_column(gettext("Images"), [this](std::size_t i) {
-        const auto row = row_at(static_cast<guint>(i));
-        if (!row)
-            return Glib::ustring();
-        if (row->is_query)
-            return row->query->numberOfInstances > 0
-                       ? Glib::ustring::format(row->query->numberOfInstances)
-                       : Glib::ustring();
-        return Glib::ustring::format(row->study->instanceCount());
-    }));
+    // Hierarchy icons (themed; blank when the icon theme lacks the name).
+    // Columns and renderers are kept in members: their C objects must
+    // outlive this function (stack wrappers would unref them).
+    auto icon_renderer = std::make_unique<Gtk::CellRendererPixbuf>();
+    auto icon_column = std::make_unique<Gtk::TreeViewColumn>();
+    icon_column->pack_start(*icon_renderer, false);
+    icon_column->add_attribute(icon_renderer->property_icon_name(), cols.icon);
+    m_tree_renderers.push_back(std::move(icon_renderer));
+    m_tree_columns.push_back(std::move(icon_column));
+    m_tree_view->append_column(*m_tree_columns.back());
 
-    list->signal_activate().connect(
-        [this](guint position) { on_list_activated(position); });
-    m_selection->signal_selection_changed().connect(
-        [this](guint, guint) { on_list_cursor_changed(); });
+    // Old-browser column set: patient, birth date, description, modality,
+    // date/time, station, server.
+    auto add_text_column = [this](const char* title,
+                                  const Gtk::TreeModelColumn<Glib::ustring>& column,
+                                  bool expand) {
+        auto renderer = std::make_unique<Gtk::CellRendererText>();
+        auto text_column = std::make_unique<Gtk::TreeViewColumn>();
+        text_column->pack_start(*renderer, expand);
+        text_column->add_attribute(renderer->property_text(), column);
+        text_column->set_title(gettext(title));
+        m_tree_renderers.push_back(std::move(renderer));
+        m_tree_columns.push_back(std::move(text_column));
+        m_tree_view->append_column(*m_tree_columns.back());
+    };
+    add_text_column("Patient", cols.patient, true);
+    add_text_column("Birth date", cols.birth, false);
+    add_text_column("Description", cols.description, true);
+    add_text_column("Modality", cols.modality, false);
+    add_text_column("Date/time", cols.datetime, false);
+    add_text_column("Station", cols.station, false);
+    add_text_column("Server", cols.server, false);
+
+    auto selection = m_tree_view->get_selection();
+    if (selection) {
+        selection->set_mode(Gtk::SelectionMode::BROWSE);
+        selection->signal_changed().connect([this]() { on_tree_selection_changed(); });
+    }
+    m_tree_view->signal_row_activated().connect(
+        [this](const Gtk::TreeModel::Path& path, Gtk::TreeViewColumn* /*column*/) {
+            on_tree_row_activated(path);
+        });
 }
 
 void MainWindow::init_viewer()
@@ -350,12 +409,129 @@ void MainWindow::connect_signals()
 // Study list
 // ---------------------------------------------------------------------------
 
-void MainWindow::rebuild_list(std::vector<std::shared_ptr<RowData>> rows)
+void MainWindow::rebuild_tree(std::vector<std::shared_ptr<RowData>> studies)
 {
-    m_rows = std::move(rows);
-    m_store->remove_all();
-    for (std::size_t i = 0; i < m_rows.size(); ++i)
-        m_store->append(std::make_shared<StoreItem>());
+    const auto& cols = study_columns();
+    m_rows.clear();
+    // TreeModel has no remove_all(): erase the roots one by one.
+    for (auto iter = m_tree->children().begin(); iter != m_tree->children().end();)
+        iter = m_tree->erase(iter);
+
+    for (const auto& study_row : studies) {
+        if (!study_row)
+            continue;
+
+        RowData study_payload = *study_row;
+        study_payload.kind = RowData::Study;
+        m_rows.push_back(std::make_shared<RowData>(study_payload));
+        const int payload = static_cast<int>(m_rows.size()) - 1;
+
+        auto iter = m_tree->append();
+        Glib::ustring patient, birth, description, modality, datetime, server;
+        if (study_row->is_query && study_row->query) {
+            const auto& q = *study_row->query;
+            patient = q.patientName;
+            birth = format_dicom_date(q.patientBirthDate);
+            description = q.studyDescription;
+            modality = q.modalitiesInStudy;
+            datetime = format_dicom_date(q.studyDate);
+            const auto time = format_dicom_time(q.studyTime);
+            if (!time.empty())
+                datetime += (datetime.empty() ? Glib::ustring() : Glib::ustring(" ")) + time;
+            server = q.server.title;
+        } else if (study_row->study) {
+            const auto& s = *study_row->study;
+            patient = s.patientName;
+            birth = format_dicom_date(s.patientBirthDate);
+            description = s.studyDescription;
+            modality = s.modalitiesInStudy;
+            datetime = format_dicom_date(s.studyDate);
+            const auto time = format_dicom_time(s.studyTime);
+            if (!time.empty())
+                datetime += (datetime.empty() ? Glib::ustring() : Glib::ustring(" ")) + time;
+            server = s.serverTitle;
+            if (modality.empty()) {
+                // Locally loaded studies often lack (0008,0060); derive the
+                // modality list from the series (DCOM-style '\' separation).
+                std::vector<Glib::ustring> unique;
+                for (const auto& series : s.series) {
+                    const Glib::ustring m(series.modality);
+                    if (!m.empty() &&
+                        std::find(unique.begin(), unique.end(), m) == unique.end())
+                        unique.push_back(m);
+                }
+                for (std::size_t i = 0; i < unique.size(); ++i)
+                    modality += (i == 0 ? Glib::ustring() : Glib::ustring("\\")) + unique[i];
+            }
+        }
+        (*iter)[cols.icon] = study_row->is_query ? Glib::ustring("folder-remote-symbolic")
+                                                 : Glib::ustring("folder-symbolic");
+        (*iter)[cols.patient] = patient;
+        (*iter)[cols.birth] = birth;
+        (*iter)[cols.description] = description;
+        (*iter)[cols.modality] = modality;
+        (*iter)[cols.datetime] = datetime;
+        (*iter)[cols.station] = Glib::ustring();
+        (*iter)[cols.server] = server;
+        (*iter)[cols.payload] = payload;
+
+        // Series and their images as children; C-FIND results carry no
+        // hierarchy until they have been fetched.
+        if (!study_row->study)
+            continue;
+        const auto& study = *study_row->study;
+        for (std::size_t s = 0; s < study.series.size(); ++s) {
+            const auto& series = study.series[s];
+            RowData series_payload;
+            series_payload.kind = RowData::Series;
+            series_payload.study = study_row->study;
+            series_payload.series_index = static_cast<int>(s);
+            m_rows.push_back(std::make_shared<RowData>(series_payload));
+            const int series_index = static_cast<int>(m_rows.size()) - 1;
+
+            const auto& first = series.instances.empty()
+                                    ? nullptr
+                                    : series.instances.front().get();
+            auto siter = m_tree->append(iter->children());
+            (*siter)[cols.icon] = Glib::ustring("folder-symbolic");
+            (*siter)[cols.patient] = Glib::ustring();
+            (*siter)[cols.birth] = Glib::ustring();
+            (*siter)[cols.description] = Glib::ustring(series.description);
+            (*siter)[cols.modality] = Glib::ustring(series.modality);
+            (*siter)[cols.datetime] = first ? instance_datetime(*first) : Glib::ustring();
+            (*siter)[cols.station] =
+                first ? Glib::ustring(first->info().stationName) : Glib::ustring();
+            (*siter)[cols.server] = Glib::ustring();
+            (*siter)[cols.payload] = series_index;
+
+            for (std::size_t i = 0; i < series.instances.size(); ++i) {
+                const auto& instance = series.instances[i];
+                RowData image_payload;
+                image_payload.kind = RowData::Image;
+                image_payload.study = study_row->study;
+                image_payload.series_index = static_cast<int>(s);
+                image_payload.instance_index = static_cast<int>(i);
+                m_rows.push_back(std::make_shared<RowData>(image_payload));
+                const int image_index = static_cast<int>(m_rows.size()) - 1;
+
+                const auto& info = instance->info();
+                auto iiter = m_tree->append(siter->children());
+                (*iiter)[cols.icon] = Glib::ustring("image-x-generic-symbolic");
+                (*iiter)[cols.patient] = Glib::ustring();
+                (*iiter)[cols.birth] = Glib::ustring();
+                (*iiter)[cols.description] =
+                    Glib::ustring("Image ") +
+                    Glib::ustring::format(info.instanceNumber > 0
+                                              ? info.instanceNumber
+                                              : static_cast<int>(i) + 1);
+                (*iiter)[cols.modality] = Glib::ustring(info.modality);
+                (*iiter)[cols.datetime] = instance_datetime(*instance);
+                (*iiter)[cols.station] = Glib::ustring(info.stationName);
+                (*iiter)[cols.server] = Glib::ustring();
+                (*iiter)[cols.payload] = image_index;
+            }
+        }
+    }
     update_action_states();
 }
 
@@ -369,7 +545,7 @@ void MainWindow::refresh_local_list()
         rows.push_back(std::move(row));
     }
     m_showing_query_results = false;
-    rebuild_list(std::move(rows));
+    rebuild_tree(std::move(rows));
 }
 
 void MainWindow::fill_query_list(const std::vector<Aeskulap::QueryResult>& results)
@@ -383,36 +559,76 @@ void MainWindow::fill_query_list(const std::vector<Aeskulap::QueryResult>& resul
         rows.push_back(std::move(row));
     }
     m_showing_query_results = true;
-    rebuild_list(std::move(rows));
+    rebuild_tree(std::move(rows));
     set_status(gettext("Query results: ") + std::to_string(results.size()));
 }
 
-std::shared_ptr<MainWindow::RowData> MainWindow::row_at(guint position) const
+std::shared_ptr<MainWindow::RowData> MainWindow::row_at(
+    const Gtk::TreeModel::iterator& iter) const
 {
-    if (position < m_rows.size())
-        return m_rows[position];
+    if (!iter)
+        return nullptr;
+    const int payload = (*iter)[study_columns().payload];
+    if (payload >= 0 && payload < static_cast<int>(m_rows.size()))
+        return m_rows[static_cast<std::size_t>(payload)];
     return nullptr;
 }
 
 std::shared_ptr<MainWindow::RowData> MainWindow::selected_row() const
 {
-    if (!m_selection)
+    if (m_tree_view == nullptr)
         return nullptr;
-    return row_at(m_selection->get_selected());
+    const auto selection = m_tree_view->get_selection();
+    if (!selection)
+        return nullptr;
+    return row_at(selection->get_selected());
 }
 
-void MainWindow::on_list_activated(guint position)
+void MainWindow::on_tree_row_activated(const Gtk::TreeModel::Path& path)
 {
-    const auto row = row_at(position);
+    if (m_tree == nullptr)
+        return;
+    auto iter = m_tree->get_iter(path);
+    if (!iter)
+        return;
+    const auto row = row_at(iter);
     if (!row)
         return;
-    if (row->is_query)
-        fetch_query_result(row->query);
-    else if (row->study)
-        open_study(row->study);
+
+    switch (row->kind) {
+    case RowData::Study:
+        if (row->is_query)
+            fetch_query_result(row->query);
+        else if (row->study)
+            open_study(row->study);
+        break;
+    case RowData::Series:
+        if (row->study && row->series_index >= 0) {
+            open_study(row->study);
+            show_series(row->series_index);
+        }
+        break;
+    case RowData::Image:
+        if (row->study && row->series_index >= 0 && row->instance_index >= 0 &&
+            row->series_index < static_cast<int>(row->study->series.size())) {
+            const auto& series = row->study->series[static_cast<std::size_t>(row->series_index)];
+            if (row->instance_index < static_cast<int>(series.instances.size())) {
+                open_study(row->study);
+                show_series(row->series_index);
+                // Jump straight to the single clicked image: tiler shows it
+                // alone, the filmstrip follows the selection.
+                m_visible_instances = {series.instances[static_cast<std::size_t>(row->instance_index)]};
+                m_single_view = true;
+                populate_tiler();
+                if (m_series_view)
+                    m_series_view->setActiveIndex(row->instance_index);
+            }
+        }
+        break;
+    }
 }
 
-void MainWindow::on_list_cursor_changed()
+void MainWindow::on_tree_selection_changed()
 {
     update_action_states();
 }

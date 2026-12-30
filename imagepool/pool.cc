@@ -146,6 +146,9 @@ void extractInstanceInfo(DcmFileFormat* fileFormat, InstanceInfo& info, E_Transf
     readString(ds, DCM_SOPInstanceUID, info.sopInstanceUid);
     readString(ds, DCM_Modality, info.modality);
     readString(ds, DCM_SeriesDescription, info.seriesDescription);
+    readString(ds, DCM_StationName, info.stationName);
+    readString(ds, DCM_StudyDate, info.studyDate);
+    readString(ds, DCM_StudyTime, info.studyTime);
     readInt(ds, DCM_SeriesNumber, info.seriesNumber);
     readInt(ds, DCM_InstanceNumber, info.instanceNumber);
 

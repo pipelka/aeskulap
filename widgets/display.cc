@@ -1079,4 +1079,14 @@ int SeriesView::activeIndex() const
     return d->active;
 }
 
+void SeriesView::setActiveIndex(int index)
+{
+    d->setActive(index);
+    d->scrollToVisible(index);
+    // scrollToVisible() moves the hadjustment, whose value-changed handler
+    // re-derives the active index as the left-most visible cell; restore
+    // the requested one (no redraw happens between the three sets).
+    d->setActive(index);
+}
+
 }  // namespace Aeskulap

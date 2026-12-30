@@ -63,6 +63,9 @@ struct InstanceInfo {
     int bitsAllocated = 16;
     int bitsStored = 16;
     bool isColor = false;
+    std::string stationName;   ///< StationName (0008,1010); browser "Station" column
+    std::string studyDate;     ///< StudyDate (0008,0020), YYYYMMDD
+    std::string studyTime;     ///< StudyTime (0008,0030), HHMMSS[.fraction]
     double windowCenter = 0; ///< From the dataset; 0 = not present
     double windowWidth = 0;
 };

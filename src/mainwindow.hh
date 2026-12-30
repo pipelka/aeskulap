@@ -14,7 +14,6 @@
 #include <vector>
 
 #include <giomm/actionmap.h>
-#include <giomm/liststore.h>
 #include <giomm/menu.h>
 #include <giomm/simpleaction.h>
 #include <giomm/simpleactiongroup.h>
@@ -30,6 +29,8 @@
 #include <gtkmm/paned.h>
 #include <gtkmm/spinner.h>
 #include <gtkmm/togglebutton.h>
+#include <gtkmm/treestore.h>
+#include <gtkmm/treeview.h>
 #include <sigc++/sigc++.h>
 
 #include "dialogs.hh"
@@ -49,11 +50,16 @@ public:
     void open_files(const std::vector<std::string>& paths);
 
 private:
-    // --- One row of the study list ---
+    // --- One row of the study browser tree ---
     struct RowData {
+        /// Hierarchy level of the row (study -> series -> image).
+        enum Kind { Study, Series, Image };
+        Kind kind = Study;
         bool is_query = false;                        ///< C-FIND result vs. pool study
         std::shared_ptr<Aeskulap::Study> study;       ///< is_query == false
         std::shared_ptr<Aeskulap::QueryResult> query; ///< is_query == true
+        int series_index = -1;                        ///< Series/Image rows
+        int instance_index = -1;                      ///< Image rows
     };
 
     // --- Setup ---
@@ -64,13 +70,13 @@ private:
     void connect_signals();
 
     // --- Study list ---
-    void rebuild_list(std::vector<std::shared_ptr<RowData>> rows);
+    void rebuild_tree(std::vector<std::shared_ptr<RowData>> studies);
     void refresh_local_list();
     void fill_query_list(const std::vector<Aeskulap::QueryResult>& results);
-    std::shared_ptr<RowData> row_at(guint position) const;
+    std::shared_ptr<RowData> row_at(const Gtk::TreeModel::iterator& iter) const;
     std::shared_ptr<RowData> selected_row() const;
-    void on_list_activated(guint position);
-    void on_list_cursor_changed();
+    void on_tree_row_activated(const Gtk::TreeModel::Path& path);
+    void on_tree_selection_changed();
     void update_action_states();
 
     // --- Servers ---
@@ -173,9 +179,15 @@ private:
     Glib::RefPtr<Gio::SimpleAction> m_action_window_level;
     bool m_updating_tool_buttons = false;
 
-    // --- Study list model ---
-    Glib::RefPtr<Gio::ListStore<StoreItem>> m_store;
-    Glib::RefPtr<Gtk::SingleSelection> m_selection;
+    // --- Study tree model ---
+    /// Gtk::TreeStore mirroring `m_rows`: one payload index per visible row
+    /// (study, series and image rows all live in the tree).
+    Glib::RefPtr<Gtk::TreeStore> m_tree;
+    Gtk::TreeView* m_tree_view = nullptr;
+    /// Columns and cell renderers of the tree; owned here so their C objects
+    /// outlive init_study_list().
+    std::vector<std::unique_ptr<Gtk::TreeViewColumn>> m_tree_columns;
+    std::vector<std::unique_ptr<Gtk::CellRenderer>> m_tree_renderers;
     std::vector<std::shared_ptr<RowData>> m_rows;
     bool m_showing_query_results = false;
 

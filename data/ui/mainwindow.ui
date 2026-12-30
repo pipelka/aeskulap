@@ -268,12 +268,12 @@
                     <property name="hexpand">True</property>
                     <property name="vexpand">True</property>
                     <child>
-                      <object class="GtkColumnView" id="studylist">
+                      <object class="GtkTreeView" id="studytree">
                         <property name="hexpand">True</property>
                         <property name="vexpand">True</property>
-                        <property name="show-column-separators">True</property>
-                        <!-- Columns are attached in C++ (the factories need
-                             the row data owned by MainWindow). -->
+                        <!-- Columns are attached in C++ (the row data is owned
+                             by MainWindow); the model is a TreeStore with a
+                             study -> series -> image hierarchy. -->
                       </object>
                     </child>
                   </object>

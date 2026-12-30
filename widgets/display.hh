@@ -147,6 +147,10 @@ public:
     /// Index of the active (selected) display, -1 when empty.
     int activeIndex() const;
 
+    /// Make display `index` the active one (selection frame, status signal
+    /// and scrolling follow). Out-of-range indices are ignored.
+    void setActiveIndex(int index);
+
     // --- Signals (emitted on the main/GTK thread) ---
 
     /// The active display changed.
