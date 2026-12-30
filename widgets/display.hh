@@ -129,7 +129,8 @@ private:
 ///
 /// Sizing: the strip's natural height follows its content (one row of
 /// kCell-sized cells) and is never smaller than a cell, so thumbnails are
-/// not clipped vertically; only the horizontal axis scrolls.
+/// not clipped vertically; only the horizontal axis scrolls. The whole
+/// strip paints black (CSS class "filmstrip"), like the Display surfaces.
 ///
 /// Known limitation: the frozen Instance API only renders at full resolution,
 /// so every visible cell decodes + caches a full-size buffer even though it is

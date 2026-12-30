@@ -22,12 +22,15 @@
 
 #include <cairomm/context.h>
 #include <cairo.h>
+#include <gdkmm/display.h>
 #include <gdkmm/enums.h>
 #include <gdkmm/event.h>
 #include <glibmm/main.h>
 #include <gtkmm/adjustment.h>
+#include <gtkmm/cssprovider.h>
 #include <gtkmm/eventcontroller.h>
 #include <gtkmm/eventcontrollerlegacy.h>
+#include <gtkmm/stylecontext.h>
 
 #include <algorithm>
 #include <cmath>
@@ -52,6 +55,23 @@ unsigned modifierBits(const Gdk::Event& ev)
 bool hasShift(const Gdk::Event& ev)
 {
     return (modifierBits(ev) & static_cast<unsigned>(Gdk::ModifierType::SHIFT_MASK)) != 0u;
+}
+
+/// Registers the filmstrip CSS once per display. The strip background is
+/// black like the Display surfaces, so the area beside the thumbnails (few
+/// instances, wide strip) is not the default window colour. GtkScrolledWindow
+/// paints no background of its own, hence the CSS class on the widget.
+void ensure_filmstrip_css(const Glib::RefPtr<Gdk::Display>& display)
+{
+    static bool applied = false;
+    if (applied || display == nullptr) {
+        return;
+    }
+    auto provider = Gtk::CssProvider::create();
+    provider->load_from_data(".filmstrip { background-color: black; }");
+    Gtk::StyleContext::add_provider_for_display(display, provider,
+                                                GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    applied = true;
 }
 
 }  // namespace
@@ -1002,6 +1022,11 @@ SeriesView::SeriesView()
     // would allocate only the minimum and clip the (kCell-sized) thumbnails.
     set_propagate_natural_height(true);
     set_size_request(-1, Impl::kCell);
+
+    // Black background over the whole strip (see ensure_filmstrip_css); the
+    // GdkDisplay only exists once the widget is mapped.
+    add_css_class("filmstrip");
+    signal_map().connect([this]() { ensure_filmstrip_css(get_display()); });
 
     d->hadjustment = get_hadjustment();
     if (d->hadjustment) {
