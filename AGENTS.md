@@ -1,10 +1,12 @@
 # AGENTS.md
 
-Aeskulap — open-source DICOM viewer in C++. Being **rewritten** (branch `rewrite`)
-from the circa-2006 autotools / gtkmm-2.4 / GConf / libglademm / vendored-DCMTK
-stack onto a modern **gtkmm-4.0 + Meson + Gtk::Builder + system DCMTK 3.6.x**
-stack. See `docs/rewrite-plan.md` for the full plan. Upstream:
-https://github.com/pipelka/aeskulap.
+Aeskulap — open-source DICOM viewer in C++. The circa-2006
+autotools / gtkmm-2.4 / GConf / libglademm / vendored-DCMTK codebase has
+been **rewritten** (branch `rewrite`) onto a modern **gtkmm-4.0 + Meson +
+Gtk::Builder + system DCMTK 3.6.x** stack. The rewrite is functionally
+complete: all modules are implemented and the full app builds, launches,
+loads real DICOM files and renders. See `docs/rewrite-plan.md` for the
+plan that drove it. Upstream: https://github.com/pipelka/aeskulap.
 
 ## Build (current, Meson)
 
@@ -56,22 +58,40 @@ Notes:
   GMenu/actions. `main-nogui.cc` is the headless stub.
 - `data/` — `aeskulap.desktop`, icons, `data/ui/*.ui`, `gresource.xml` (compiled
   into the binary via `gnome.compile_resources`).
-- `tests/` — `testsuite` (meson `test`).
-- `po/` — translations (de, en, es, hu, pt).
+- `tests/` — `testsuite` (meson `test`, interface-contract tests that run in
+  both GUI and headless builds) + `generate_testdata.py` (synthetic DICOM
+  corpus: uncompressed/RLE/JPEG series, multiframe, DICOMDIR).
+- `po/` — translations (de, en, es, hu, pt); `po/meson.build` holds the
+  `i18n.gettext()` call so LINGUAS/POTFILES resolve.
 
-## Frozen interfaces (Phase 0)
+## Module interfaces
 
-The public headers are **frozen** for the parallel sub-agent rewrite; do not edit
-them without going through the main session (requests/coordination):
-`configuration/settings.hh`, `imagepool/pool.hh`, `imagepool/network.hh`,
-`widgets/display.hh`. Implementations live in the matching `.cc` files and may
-use DCMTK/gtkmm freely behind PIMPL.
+The public headers are the module APIs and are what other modules link
+against; DCMTK/gtkmm types stay hidden behind PIMPL in the `.cc`
+implementations:
+
+- `configuration/settings.hh` — `Settings` (singleton, KeyFile persistence),
+  `Server`, `WindowLevelPreset`.
+- `imagepool/pool.hh` — `Pool`/`Study`/`Series`/`Instance` model + loaders +
+  dcmimgle rendering. `imagepool/network.hh` — `Network` (echo/find/store/
+  fetch on worker threads; callbacks fire from worker threads, UI must marshal
+  via `Glib::Dispatcher`). `imagepool/dicom-internal.hh` is a private bridge
+  between pool.cc and network.cc — not a public API.
+- `widgets/display.hh` — `Display` (DrawingArea + cairo), `Tiler`,
+  `SeriesView`.
+
+`tests/testsuite.cc` is the executable contract for these headers; keep it
+green when touching them.
+
+Known limitations (by design, see docs/rewrite-plan.md): JPEG2000 transfer
+syntax unsupported (Debian's libdcmtk-dev lacks CharLS headers), C-MOVE
+reception is memory-only.
 
 ## Legacy build (pre-rewrite; for reference only)
 
-The old code is preserved in git history (branch `master` and the pre-rewrite
-commit on `rewrite`). Old module sources may still sit in the tree as a porting
-reference until Phase 4 removes them. Historical facts about the old build:
+The old code was removed in Phase 4; it is preserved in git history (branch
+`master` and the pre-rewrite commit on `rewrite`). Historical facts about
+the old build:
 
 - Autotools (`configure.in`/`Makefile.am`, `autogen.sh`); DCMTK 3.5.4 vendored
   in-tree and built into a private libdir via rpath.

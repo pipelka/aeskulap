@@ -12,16 +12,35 @@ the network.
 The goal of this project is to create a full open source replacement
 for commercially available DICOM viewers.
 
-Aeskulap is based on gtkmm, glademm and gconfmm and designed to run
-under Linux. Ports of these packages are available for different
-platforms. It should be quite easy to port Aeskulap to any platform
-were these packages are available.
+Aeskulap is based on gtkmm-4, Meson and the system DCMTK and designed
+to run under Linux (and other platforms where these packages are
+available).
+
+
+Version 0.3.0 is a ground-up rewrite of the original ~2006 codebase:
+
+- modern C++20 on gtkmm-4.0 / GTK 4 (instead of gtkmm-2.4 / GTK 2)
+- Meson + Ninja build (instead of autotools/automake)
+- Gtk::Builder .ui files packaged as a GResource (instead of libglademm
+  + runtime .glade loading + binreloc)
+- system DCMTK >= 3.6 via pkg-config (instead of a vendored DCMTK 3.5.4)
+- Glib::KeyFile settings at $XDG_CONFIG_HOME/aeskulap/settings.ini
+  (instead of GConf)
+- GIO menus/actions (Gio::Menu, Gio::SimpleAction, PopoverMenuBar) and
+  Gtk::ColumnView study/server lists
+- DCMTK high-level DcmSCU for C-ECHO/C-FIND/C-STORE/C-MOVE
+- dcmimgle-based rendering to cairo, window/level + invert, multiframe,
+  value picker, 3D cursor, walk-through browsing, N×M tiler
+- unit tests + a synthetic DICOM test-data generator (tests/)
+
+The original 2006 implementation is preserved in the git history
+(branch `master`); see docs/rewrite-plan.md for the rewrite plan.
 
 
 Aeskulap version history:
 
-0.2.2 - unreleased
-------------------
+0.2.2 - unreleased (legacy line, superseded by 0.3.0)
+-----------------------------------------------------
 
 - added windowlevel "invert" function
 - added "doubleclick" handling. activates "single series" mode
