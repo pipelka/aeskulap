@@ -264,16 +264,51 @@
                 <property name="label" translatable="yes">Studies</property>
                 <property name="vexpand">True</property>
                 <child>
-                  <object class="GtkScrolledWindow">
-                    <property name="hexpand">True</property>
-                    <property name="vexpand">True</property>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
                     <child>
-                      <object class="GtkTreeView" id="studytree">
+                      <object class="GtkScrolledWindow">
                         <property name="hexpand">True</property>
                         <property name="vexpand">True</property>
-                        <!-- Columns are attached in C++ (the row data is owned
-                             by MainWindow); the model is a TreeStore with a
-                             study -> series -> image hierarchy. -->
+                        <child>
+                          <object class="GtkTreeView" id="studytree">
+                            <property name="hexpand">True</property>
+                            <property name="vexpand">True</property>
+                            <!-- Columns are attached in C++ (the row data is owned
+                                 by MainWindow); the model is a TreeStore with a
+                                 study -> series -> image hierarchy. -->
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+
+                    <child>
+                      <!-- Actions on the selected tree row (moved here from
+                           the toolbar: they belong to the study selection). -->
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <property name="homogeneous">True</property>
+                        <property name="margin-top">6</property>
+                        <child>
+                          <object class="GtkButton" id="button_fetch">
+                            <property name="label" translatable="yes">Fetch</property>
+                            <property name="tooltip-text" translatable="yes">Fetch the selected query result (C-MOVE)</property>
+                            <property name="action-name">win.fetch</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="button_store">
+                            <property name="label" translatable="yes">Store</property>
+                            <property name="tooltip-text" translatable="yes">Push the current study to the selected server (C-STORE)</property>
+                            <property name="action-name">win.store</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="button_remove_study">
+                            <property name="label" translatable="yes">Remove</property>
+                            <property name="tooltip-text" translatable="yes">Remove the selected study</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
@@ -376,33 +411,6 @@
                     <property name="label" translatable="yes">Window/Level…</property>
                     <property name="tooltip-text" translatable="yes">Window/level presets</property>
                     <property name="action-name">win.window-level</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkSeparator">
-                    <property name="orientation">vertical</property>
-                    <property name="margin-start">4</property>
-                    <property name="margin-end">4</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkButton" id="button_fetch">
-                    <property name="icon-name">document-save-symbolic</property>
-                    <property name="tooltip-text" translatable="yes">Fetch the selected query result (C-MOVE)</property>
-                    <property name="action-name">win.fetch</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkButton" id="button_store">
-                    <property name="icon-name">document-send-symbolic</property>
-                    <property name="tooltip-text" translatable="yes">Push the current study to the selected server (C-STORE)</property>
-                    <property name="action-name">win.store</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkButton" id="button_remove_study">
-                    <property name="icon-name">edit-delete-symbolic</property>
-                    <property name="tooltip-text" translatable="yes">Remove the selected study</property>
                   </object>
                 </child>
               </object>
