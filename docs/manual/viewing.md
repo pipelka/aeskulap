@@ -2,21 +2,20 @@
 
 ## The main window
 
-```
-+------------------------------------------------------------------+
-| ☰  |                     Aeskulap                     | –  □  × |
-+----+---------------------------------------------------+---------+
-| Query panel          | [open][dir][nav][W/L][pick][3d] |layout   |
-|  (filters, server,   |  Series: [1. CT — (6) ▾]  Window/Level…  |
-|   C-ECHO / Search)   |  [fetch][store][remove]                    |
-|----------------------|------------------------------------------|
-| Studies              |                                          |
-|  Patient | ID | Date | |              tiled viewer               |
-|  ...     |    |      | |                                          |
-|----------------------|------------------------------------------|
-| status: Image N      |  filmstrip (series thumbnails)          |
-+----------------------+------------------------------------------+
-```
+![Aeskulap main window: query panel and study list on the left, toolbar and tiled viewer on the right, series filmstrip below](../screenshot.png)
+
+*The main window with a six-slice chest CT series loaded (the bundled
+[sample data](opening-images.md)): tiled viewer, filmstrip and study list.*
+
+The window has four regions:
+
+- **Query panel and study list** (left): the network filters and buttons on
+  top, the shared study list (local + query results) below.
+- **Toolbar** (top right): file actions, viewer tools, layout menu, the
+  series combo, window/level presets and the network actions.
+- **Viewer** (right): the tiled display of the selected series.
+- **Filmstrip and status bar** (bottom): one thumbnail per instance of the
+  selected series; the status bar shows the active instance (`Image N`).
 
 The toolbar tools (left to right):
 
