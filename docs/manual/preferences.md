@@ -1,0 +1,62 @@
+# Preferences and settings
+
+Open preferences with <kbd>Ctrl</kbd>+<kbd>P</kbd> or ☰ → *Preferences*.
+The dialog has three pages:
+
+1. **Local DICOM entity** — AE title, listening port, character encoding
+   (see [Network](network.md)).
+2. **Servers** — the PACS list (see [Network](network.md)).
+3. **Presets** — window/level presets: a list (name, modality, description,
+   center, width) with **Add** / **Remove**. The *Window/Level…* toolbar
+   button applies presets to the active view.
+
+## Where settings live
+
+```
+$XDG_CONFIG_HOME/aeskulap/settings.ini     # usually ~/.config/aeskulap/
+```
+
+A plain `Glib::KeyFile` INI — no GConf, no database. Example:
+
+```ini
+[local]
+ae-title = AESKULAP
+port = 6000
+encoding = ISO_IR 100
+
+[servers]
+count = 1
+
+[server 1]
+title = My PACS
+hostname = pacs.example.org
+ae-title = PACS
+port = 104
+group = hospital
+lossy = false
+relational = false
+
+[presets]
+count = 1
+
+[preset 1]
+name = CT Abdomen
+modality = CT
+description = abdomen routine
+center = 40
+width = 350
+```
+
+- The file is written by the application when you save preferences; the
+  loader tolerates missing or unparsable entries (they fall back to
+  defaults).
+- Hand-editing is supported but prefer the UI: a malformed file is ignored
+  per-section, and `count` must match the numbered groups.
+- There is **no automatic migration** from the old GConf backend.
+
+## First-run presets
+
+On the first run (no settings file yet) six default CT presets are seeded in
+memory: Abdomen C50/W250, Head C50/W150, Lung C-550/W2000, Mediastinum
+C50/W450, Spine C40/W300, Vertebrae C530/W2300. They are persisted the first
+time you save settings. Re-seeding never happens again once a file exists.

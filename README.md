@@ -3,6 +3,7 @@
 **Open-source DICOM medical image viewer and network client.**
 
 [Homepage](https://aeskulap.nongnu.org/) · [Source](https://github.com/pipelka/aeskulap) ·
+[Manual](https://pipelka.github.io/aeskulap/) ·
 License: GPL-2.0-or-later
 
 > **Note: this project is developed by an AI.**

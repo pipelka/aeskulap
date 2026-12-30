@@ -1,0 +1,56 @@
+site_name: Aeskulap
+site_description: User manual for the Aeskulap DICOM medical image viewer
+site_url: https://pipelka.github.io/aeskulap/
+repo_url: https://github.com/pipelka/aeskulap
+repo_name: pipelka/aeskulap
+edit_uri: tree/master/docs
+docs_dir: docs
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - toc:
+      permalink: true
+  - tables
+  - pymdownx.details
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - User manual:
+      - Introduction: manual/introduction.md
+      - Installation: manual/installation.md
+      - Opening images: manual/opening-images.md
+      - Viewing and tools: manual/viewing.md
+      - Network (DICOM SCU): manual/network.md
+      - Preferences and settings: manual/preferences.md
+      - Troubleshooting and FAQ: manual/troubleshooting.md
+  - Development:
+      - Rewrite plan: rewrite-plan.md
+      - Smoke-test checklist: smoke-checklist.md

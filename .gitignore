@@ -29,3 +29,6 @@ compile_commands.json
 testdata/
 __pycache__/
 *.pyc
+
+# MkDocs build output (site is published via GitHub Actions)
+site/
