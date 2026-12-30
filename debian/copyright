@@ -3,6 +3,11 @@ Upstream-Name: aeskulap
 Upstream-Contact: Alexander Pipelka <pipelka@teleweb.at>
 Source: https://aeskulap.nongnu.org/
 
+# Technical credit: the 0.3.0 rewrite (gtkmm-4 / Meson / system DCMTK stack)
+# was implemented with AI assistance by an OpenCode coding agent (provider
+# radiance, model coding), on behalf of the upstream maintainer. Copyright
+# and licensing attribution remain with the human authors named below.
+
 Files: *
 Copyright: 2004-2026 Alexander Pipelka
 License: GPL-2+
