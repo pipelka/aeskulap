@@ -68,7 +68,9 @@ void ensure_filmstrip_css(const Glib::RefPtr<Gdk::Display>& display)
         return;
     }
     auto provider = Gtk::CssProvider::create();
-    provider->load_from_data(".filmstrip { background-color: black; }");
+    provider->load_from_data(
+        ".filmstrip { background-color: black; "
+        "border: 1px solid rgba(255, 255, 255, 0.25); }");
     Gtk::StyleContext::add_provider_for_display(display, provider,
                                                 GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     applied = true;

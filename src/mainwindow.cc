@@ -328,6 +328,10 @@ void MainWindow::init_viewer()
         // Height follows the filmstrip content (one kCell row); SeriesView
         // enforces its own minimum, so no size request is needed here.
         m_series_view->set_visible(false);
+        // Same side margins as tiler_box (data/ui/mainwindow.ui) so the
+        // strip lines up with the viewer above it.
+        m_series_view->set_margin_start(6);
+        m_series_view->set_margin_end(6);
     }
     if (m_viewer != nullptr && m_series_view)
         m_viewer->append(*m_series_view);
