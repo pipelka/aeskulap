@@ -13,7 +13,9 @@ The window has four regions:
   top, the shared study list (local + query results) below. The whole panel
   collapses with the panel button next to the menu button in the title bar;
   the viewer then uses the full width, and the divider position is restored
-  when the panel comes back.
+  when the panel comes back. It starts collapsed, and the choice persists
+  across launches (`sidebar-collapsed` in the `[ui]` group of the settings
+  file).
 - **Toolbar** (top right): file actions, viewer tools, layout menu, the
   series combo, window/level presets and the network actions.
 - **Viewer** (right): the tiled display of the selected series.

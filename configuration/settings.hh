@@ -85,6 +85,13 @@ public:
     void updatePreset(std::size_t index, const WindowLevelPreset& preset);
     void removePreset(std::size_t index);
 
+    // --- UI state ---
+
+    /// Whether the left panel (query filters + study list) is collapsed.
+    /// Collapsed is the default; the choice persists in the [ui] group.
+    bool sidebarCollapsed() const;
+    void setSidebarCollapsed(bool collapsed);
+
     /// Best preset for modality+description (old Configuration::get_windowlevel):
     /// exact description match first, then modality match, then first preset
     /// with empty modality. Returns false when nothing matches.

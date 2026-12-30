@@ -48,6 +48,9 @@
 //   center = 40                  # VOI window center
 //   width = 350                  # VOI window width
 //
+//   [ui]
+//   sidebar-collapsed = true     # left panel collapsed at startup
+//
 // Empty top-level scalars fall back to the documented defaults (old GConf
 // backend semantics: empty local_aet/characterset meant "use default").
 
@@ -172,6 +175,7 @@ struct Settings::Impl {
     std::string encoding = kDefaultEncoding;
     std::vector<Server> servers;
     std::vector<WindowLevelPreset> presets;
+    bool sidebar_collapsed = true;
 };
 
 Settings& Settings::instance()
@@ -200,6 +204,7 @@ void Settings::load()
     d->encoding = kDefaultEncoding;
     d->servers.clear();
     d->presets.clear();
+    d->sidebar_collapsed = true;
 
     const std::string file = Glib::filename_from_utf8(d->path);
     if (!Glib::file_test(file, Glib::FileTest::EXISTS)) {
@@ -232,6 +237,9 @@ void Settings::load()
     const std::string encoding = read_string(*keyfile, "local", "encoding", std::string());
     if (!encoding.empty())
         d->encoding = encoding;
+
+    // --- UI state ([ui]) ---
+    d->sidebar_collapsed = read_bool(*keyfile, "ui", "sidebar-collapsed", true);
 
     // --- Servers ([servers] count + [server N]) ---
     const long server_count = read_int(*keyfile, "servers", "count", 0);
@@ -294,6 +302,8 @@ void Settings::save()
         keyfile->set_boolean(group, "relational", server.relational);
     }
 
+    keyfile->set_boolean("ui", "sidebar-collapsed", d->sidebar_collapsed);
+
     keyfile->set_integer("presets", "count", static_cast<long>(d->presets.size()));
     for (std::size_t i = 0; i < d->presets.size(); ++i) {
         const std::string group = "preset " + std::to_string(i + 1);
@@ -349,6 +359,19 @@ const std::string& Settings::encoding() const
 void Settings::setEncoding(std::string value)
 {
     d->encoding = std::move(value);
+    changed.emit();
+}
+
+// --- UI state ---
+
+bool Settings::sidebarCollapsed() const
+{
+    return d->sidebar_collapsed;
+}
+
+void Settings::setSidebarCollapsed(bool collapsed)
+{
+    d->sidebar_collapsed = collapsed;
     changed.emit();
 }
 

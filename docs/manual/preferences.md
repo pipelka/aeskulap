@@ -57,6 +57,9 @@ modality = CT
 description = abdomen routine
 center = 40
 width = 350
+
+[ui]
+sidebar-collapsed = true
 ```
 
 - The file is written by the application when you save preferences; the
@@ -65,6 +68,9 @@ width = 350
 - Hand-editing is supported but prefer the UI: a malformed file is ignored
   per-section, and `count` must match the numbered groups.
 - There is **no automatic migration** from the old GConf backend.
+- The `[ui]` group holds window-state the application manages itself (the
+  collapsed left panel); it is rewritten whenever the panel button is
+  pressed. The Preferences dialog does not show it.
 
 ## First-run presets
 

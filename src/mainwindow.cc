@@ -100,6 +100,14 @@ MainWindow::MainWindow(const Glib::RefPtr<Gtk::Application>& application)
     refresh_local_list();
     set_active_tool(Aeskulap::Display::Tool::Navigate);
     set_status(gettext("Ready"));
+
+    // Left panel: collapsed by default; honour the persisted choice.
+    if (m_sidebar != nullptr &&
+        Aeskulap::Settings::instance().sidebarCollapsed()) {
+        m_sidebar->set_visible(false);
+        if (m_button_toggle_sidebar != nullptr)
+            m_button_toggle_sidebar->set_tooltip_text(gettext("Show panel"));
+    }
 }
 
 void MainWindow::open_files(const std::vector<std::string>& paths)
@@ -1033,6 +1041,9 @@ void MainWindow::on_toggle_sidebar()
         m_button_toggle_sidebar->set_tooltip_text(
             m_sidebar->get_visible() ? gettext("Hide panel")
                                      : gettext("Show panel"));
+
+    Aeskulap::Settings::instance().setSidebarCollapsed(!m_sidebar->get_visible());
+    Aeskulap::Settings::instance().save();
 }
 
 void MainWindow::on_settings()
