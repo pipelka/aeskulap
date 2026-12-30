@@ -47,6 +47,9 @@ public:
 
     /// Load from disk. Missing file/keys fall back to defaults
     /// (local AE title "AESKULAP", port 6000, charset "ISO_IR 100").
+    /// On first run (no settings file yet) the default CT window/level
+    /// presets are seeded in memory, as the old GConf backend did; the
+    /// first save() persists them.
     void load();
 
     /// Write to disk. Callers invoke this after mutations; changed() is

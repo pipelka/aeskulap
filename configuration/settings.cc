@@ -74,6 +74,33 @@ constexpr unsigned int kDefaultLocalPort = 6000;
 constexpr const char* kDefaultEncoding = "ISO_IR 100";
 constexpr unsigned int kDefaultServerPort = 104;
 
+// Default CT window/level presets seeded on first run, matching the old
+// GConf backend's add_default_presets_ct() (aconfiguration.cpp; the values
+// are by Dr. Grover Ronald Pardo Holzwarth, as credited there).
+void seedDefaultPresets(std::vector<WindowLevelPreset>& presets)
+{
+    const struct {
+        const char* name;
+        double center;
+        double width;
+    } kCtDefaults[] = {
+        {"Abdomen", 50, 250},
+        {"Head", 50, 150},
+        {"Lung", -550, 2000},
+        {"Mediastinum", 50, 450},
+        {"Spine", 40, 300},
+        {"Vertebrae", 530, 2300},
+    };
+    for (const auto& p : kCtDefaults) {
+        WindowLevelPreset preset;
+        preset.name = p.name;
+        preset.modality = "CT";
+        preset.center = p.center;
+        preset.width = p.width;
+        presets.push_back(preset);
+    }
+}
+
 // Tolerant readers: a missing/unparsable key yields the fallback instead of
 // throwing, so one bad entry never breaks the whole file.
 std::string read_string(const Glib::KeyFile& keyfile, const std::string& group,
@@ -175,8 +202,15 @@ void Settings::load()
     d->presets.clear();
 
     const std::string file = Glib::filename_from_utf8(d->path);
-    if (!Glib::file_test(file, Glib::FileTest::EXISTS))
-        return;  // First run.
+    if (!Glib::file_test(file, Glib::FileTest::EXISTS)) {
+        // First run: seed the default CT presets, matching the old GConf
+        // backend (aconfiguration-gconf.cpp seeded when the presets
+        // directory did not exist yet). In memory only -- the first save()
+        // persists them. An existing-but-unparsable file keeps the plain
+        // defaults without seeding (tolerant-load semantics above).
+        seedDefaultPresets(d->presets);
+        return;
+    }
 
     const Glib::RefPtr<Glib::KeyFile> keyfile = Glib::KeyFile::create();
     try {
