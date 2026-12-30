@@ -26,6 +26,9 @@ apt install dcmtk                                  # storescp/findscu/dcmqrscp
       series; multiframe instance steps frames.
 - [ ] Tools: zoom (wheel), pan, layout menu 1x1..4x4, double-click a tile
       toggles single-view.
+- [ ] Sidebar collapse: the panel button in the headerbar hides the query
+      panel and study list (the viewer takes the full width); pressing it
+      again restores the panel and the divider position.
 - [ ] Compressed corpus: RLE and JPEG (lossless + lossy) series from
       `generate_testdata.py` render correctly. JPEG2000 is NOT supported
       (Debian's libdcmtk-dev lacks CharLS headers) — known limitation.

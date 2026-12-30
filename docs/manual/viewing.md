@@ -10,7 +10,10 @@
 The window has four regions:
 
 - **Query panel and study list** (left): the network filters and buttons on
-  top, the shared study list (local + query results) below.
+  top, the shared study list (local + query results) below. The whole panel
+  collapses with the panel button next to the menu button in the title bar;
+  the viewer then uses the full width, and the divider position is restored
+  when the panel comes back.
 - **Toolbar** (top right): file actions, viewer tools, layout menu, the
   series combo, window/level presets and the network actions.
 - **Viewer** (right): the tiled display of the selected series.

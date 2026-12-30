@@ -58,6 +58,10 @@ MainWindow::MainWindow(const Glib::RefPtr<Gtk::Application>& application)
 
     // --- Widgets owned by the Builder ---
     m_menu_button = m_builder->get_widget<Gtk::MenuButton>("menu_button");
+    m_button_toggle_sidebar =
+        m_builder->get_widget<Gtk::Button>("button_toggle_sidebar");
+    m_sidebar = m_builder->get_widget<Gtk::Box>("sidebar");
+    m_main_paned = m_builder->get_widget<Gtk::Paned>("main_paned");
     m_combo_server = m_builder->get_widget<Gtk::ComboBoxText>("combo_server");
     m_combo_series = m_builder->get_widget<Gtk::ComboBoxText>("combo_series");
     m_entry_filter_name = m_builder->get_widget<Gtk::Entry>("entry_filter_name");
@@ -273,6 +277,8 @@ void MainWindow::connect_signals()
         m_button_show_local->signal_clicked().connect([this]() { on_show_local(); });
     if (m_button_remove_study != nullptr)
         m_button_remove_study->signal_clicked().connect([this]() { on_remove_study(); });
+    if (m_button_toggle_sidebar != nullptr)
+        m_button_toggle_sidebar->signal_clicked().connect([this]() { on_toggle_sidebar(); });
 
     // Tool toggle buttons: mutually exclusive, the active one cannot be
     // toggled off.
@@ -1007,6 +1013,26 @@ void MainWindow::on_window_level()
     m_syncing_window_level = false;
 
     set_status(gettext("Applied window/level preset “") + preset.name + gettext("”."));
+}
+
+void MainWindow::on_toggle_sidebar()
+{
+    if (m_sidebar == nullptr || m_main_paned == nullptr)
+        return;
+
+    if (m_sidebar->get_visible()) {
+        // Remember the divider so re-showing restores the split.
+        m_saved_paned_position = m_main_paned->get_position();
+        m_sidebar->set_visible(false);
+    } else {
+        m_sidebar->set_visible(true);
+        m_main_paned->set_position(m_saved_paned_position);
+    }
+
+    if (m_button_toggle_sidebar != nullptr)
+        m_button_toggle_sidebar->set_tooltip_text(
+            m_sidebar->get_visible() ? gettext("Hide panel")
+                                     : gettext("Show panel"));
 }
 
 void MainWindow::on_settings()

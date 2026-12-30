@@ -26,6 +26,12 @@
         <property name="tooltip-text" translatable="yes">Main menu</property>
       </object>
     </child>
+    <child type="start">
+      <object class="GtkButton" id="button_toggle_sidebar">
+        <property name="icon-name">sidebar-show-symbolic</property>
+        <property name="tooltip-text" translatable="yes">Hide panel</property>
+      </object>
+    </child>
   </object>
 
   <object class="GtkBox" id="content">

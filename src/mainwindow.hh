@@ -25,6 +25,7 @@
 #include <gtkmm/entry.h>
 #include <gtkmm/label.h>
 #include <gtkmm/menubutton.h>
+#include <gtkmm/paned.h>
 #include <gtkmm/spinner.h>
 #include <gtkmm/togglebutton.h>
 #include <sigc++/sigc++.h>
@@ -98,6 +99,7 @@ private:
     void fetch_query_result(const std::shared_ptr<Aeskulap::QueryResult>& query);
     void on_store();
     void on_remove_study();
+    void on_toggle_sidebar();
     void on_window_level();
     void on_settings();
     void on_fullscreen();
@@ -136,6 +138,10 @@ private:
     Gtk::Button* m_button_filter_clear = nullptr;
     Gtk::Button* m_button_show_local = nullptr;
     Gtk::Button* m_button_remove_study = nullptr;
+    Gtk::Button* m_button_toggle_sidebar = nullptr;
+    Gtk::Box* m_sidebar = nullptr;
+    Gtk::Paned* m_main_paned = nullptr;
+    int m_saved_paned_position = 400;
     Gtk::ToggleButton* m_tool_navigate = nullptr;
     Gtk::ToggleButton* m_tool_windowlevel = nullptr;
     Gtk::ToggleButton* m_tool_valuepick = nullptr;
