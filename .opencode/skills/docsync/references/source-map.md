@@ -13,6 +13,7 @@ The audit script (`scripts/audit.sh`) prints the raw ground truth for the
 | `docs/manual/viewing.md` tiling section (Automatic, 1×1 … 3×2) | layout menu entries | `src/mainwindow.cc` `layout_menu->append(...)` |
 | `docs/manual/viewing.md` mouse behaviour (wheel zoom, mid/right pan, W/L drag axes, double-click, Shift+drag walk) | gestures | `widgets/display.cc` event handlers, `src/mainwindow.cc` accelerators |
 | `docs/manual/viewing.md` status bar (`Image N`) | status text | status label updates in `src/mainwindow.cc` / `widgets/` |
+| `docs/manual/viewing.md` region list (collapsible left panel) | panel toggle button | `data/ui/mainwindow.ui` `button_toggle_sidebar`, `src/mainwindow.cc` `on_toggle_sidebar()` |
 | `docs/manual/viewing.md` + `images/windowlevel-dialog.png` | Window/Level dialog: title, Close/Apply buttons, preset columns | `src/dialogs.cc` `WindowLevelDialog` (title `gettext("Window/Level Presets")`, `add_button` labels), `data/ui/windowleveldialog.ui` |
 | `docs/manual/preferences.md` page list + `images/settings-*.png` | Preferences stack pages and titles | `src/dialogs.cc` `SettingsDialog` `set_page("page_*", …, gettext(...))`, `data/ui/settingsdialog.ui` |
 | `docs/manual/preferences.md` INI example (`[local]`, `[server N]`, `[preset N]` and keys) | settings file format | `configuration/settings.cc` KeyFile group/key strings and defaults |

@@ -44,5 +44,5 @@ for the maintainer instead of quietly dropping or rewriting the claim.
 - `po/*.po` translations are out of scope (they are merged at release time).
 - History-shaped docs (`docs/rewrite-plan.md`, `docs/smoke-checklist.md`) are
   not rewritten; only fix broken links, nav entries or stale pointers in them.
-- Land docsync changes as one docs-only commit; push per the maintainer's
-  usual flow.
+- Land docsync changes as one docs-only commit; **never push** unless the
+  maintainer explicitly asks (see the workflow rules in `AGENTS.md`).

@@ -10,6 +10,12 @@ complete: all modules are implemented and the full app builds, launches,
 loads real DICOM files and renders. See `docs/rewrite-plan.md` for the
 plan that drove it. Upstream: https://github.com/pipelka/aeskulap.
 
+## Workflow rules
+
+- **Never push automatically.** Commit work locally and stop; run `git push`
+  only when the maintainer explicitly asks for it in the current
+  conversation. This applies to every branch and tag.
+
 ## Build (current, Meson)
 
 ```sh
