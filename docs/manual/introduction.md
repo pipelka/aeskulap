@@ -18,6 +18,11 @@ and network client. It can:
 The project goal is to be a full open-source replacement for commercially
 available DICOM viewers.
 
+![The application menu: Open DICOM File, Open DICOMDIR, Fullscreen, Preferences, About Aeskulap and Quit](images/menu-open.png)
+
+*The application menu (☰ button): file actions, fullscreen, preferences,
+about and quit.*
+
 ## Version 0.3.0
 
 0.3.0 is a ground-up rewrite of the circa-2006 codebase. The old stack

@@ -10,6 +10,18 @@ The dialog has three pages:
    center, width) with **Add** / **Remove**. The *Window/Level…* toolbar
    button applies presets to the active view.
 
+![Preferences dialog, Local DICOM page: AE title, listening port and character set](images/settings-local.png)
+
+*Local DICOM page: the entity this application presents on the network.*
+
+![Preferences dialog, Servers page: PACS list with name, hostname, port, AE title and group, plus per-server details](images/settings-servers.png)
+
+*Servers page: the PACS list and the details of the selected entry.*
+
+![Preferences dialog, Window/Level page: preset table with modality, description, center and width, plus preset details](images/settings-presets.png)
+
+*Window/Level page: the preset table and the details of the selected preset.*
+
 ## Where settings live
 
 ```

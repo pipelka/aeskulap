@@ -62,6 +62,12 @@ The toolbar tools (left to right):
   the viewer derives sensible values from the pixel histogram; inversion of
   photographic images is handled automatically.
 
+![The Window/Level preset dialog: preset list with modality, description, center and width, plus add and remove buttons](images/windowlevel-dialog.png)
+
+*The preset dialog opened from the Window/Level… toolbar button: picking a
+row and pressing **Apply** sets the window center/width of the displayed
+series.*
+
 ## Tiling and the filmstrip
 
 - The **layout menu** (grid button) picks the grid: Automatic fits the
@@ -69,6 +75,15 @@ The toolbar tools (left to right):
 - The **filmstrip** under the viewer shows every instance of the selected
   series as a thumbnail; the current instance is highlighted. Shift+drag or
   Shift+wheel over a view walks the series and keeps the filmstrip in sync.
+
+![The tiler layout menu: Automatic plus the fixed 1×1, 2×2, 3×3, 2×3 and 3×2 grids](images/layout-menu.png)
+
+*The layout menu (grid button).*
+
+![Single-view mode: double-clicking a tile shows one image at full size, filmstrip below](images/single-view.png)
+
+*Single-view mode — double-click a tile to enter it, double-click again (or
+pick 3×3 in the layout menu) to return to tiling.*
 
 ## Status bar
 
