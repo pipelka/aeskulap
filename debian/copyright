@@ -1,10 +1,21 @@
-This package was debianized by Alexander Pipelka <pipelka@teleweb.at> on
-Son, 24 Jul 2005 19:59:28 +0200.
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: aeskulap
+Upstream-Contact: Alexander Pipelka <pipelka@teleweb.at>
+Source: https://aeskulap.nongnu.org/
 
-It was downloaded from <fill in ftp site>
+Files: *
+Copyright: 2004-2026 Alexander Pipelka
+License: GPL-2+
 
-Upstream Author(s): <put author(s) name and email here>
+Files: debian/*
+Copyright: 2005-2026 Alexander Pipelka <pipelka@teleweb.at>
+License: GPL-2+
 
-Copyright:
-
-<Must follow here>
+License: GPL-2+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+ .
+ On Debian systems, the complete text of version 2 of the GNU General
+ Public License can be found in "/usr/share/common-licenses/GPL-2".

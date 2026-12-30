@@ -1,12 +1,37 @@
 Source: aeskulap
-Section: unknown
+Section: science
 Priority: optional
-Maintainer: Alexander Pipelka <pipelka@bms-austria.com>
-Build-Depends: debhelper (>= 4.0.0), libgtkmm-2.4-dev, libglibmm-2.4-dev, libglademm-2.4-dev, libgconfmm-2.6-dev, libpng12-dev, libtiff4-dev, intltool, gettext, pkg-config, libtool, automake1.9, autoconf, make, cvs
-Standards-Version: 3.6.0
+Maintainer: Alexander Pipelka <pipelka@teleweb.at>
+Build-Depends: debhelper-compat (= 13),
+               meson,
+               ninja-build,
+               pkg-config,
+               libgtkmm-4.0-dev (>= 4.8),
+               libglibmm-2.68-dev,
+               libdcmtk-dev (>= 3.6.7),
+               libsndfile1-dev,
+               libtiff-dev,
+               zlib1g-dev,
+               libssl-dev,
+               gettext
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://aeskulap.nongnu.org/
+Vcs-Git: https://github.com/pipelka/aeskulap.git
+Vcs-Browser: https://github.com/pipelka/aeskulap
 
 Package: aeskulap
 Architecture: any
-Depends: ${shlibs:Depends}
-Description: Aeskulap medical image viewer
- Aeskulap is a medical image viewer and DICOM network client.
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: DICOM medical image viewer and network client
+ Aeskulap is a medical image viewer for images stored in the DICOM
+ (Digital Imaging and Communications in Medicine) format.
+ .
+ It loads DICOM files and DICOMDIR directory structures from local
+ media, and can query, fetch and store images against archive nodes
+ (PACS) over the DICOM network (C-ECHO, C-FIND, C-STORE and C-MOVE).
+ .
+ Features include window/level adjustment with presets, image
+ inversion, multiframe browsing, a value picker tool, 3D cursor
+ synchronization, walk-through browsing and configurable N x M tile
+ layouts.

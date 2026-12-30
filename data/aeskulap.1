@@ -1,0 +1,45 @@
+.TH AESKULAP 1 "December 2026" "Aeskulap 0.3.0" "User Commands"
+.SH NAME
+aeskulap \- DICOM medical image viewer and network client
+.SH SYNOPSIS
+.B aeskulap
+[\fIOPTION\fR]... [\fIFILE\fR]...
+.SH DESCRIPTION
+.B aeskulap
+is a medical image viewer for images stored in the DICOM (Digital
+Imaging and Communications in Medicine) format.
+.PP
+It loads DICOM files and DICOMDIR directory structures given on the
+command line, and can query, fetch and store studies against archive
+nodes (PACS) over the DICOM network (C\-ECHO, C\-FIND, C\-STORE and
+C\-MOVE).
+.PP
+The viewer offers window/level adjustment with presets, image
+inversion, multiframe browsing, a value picker tool, 3D cursor
+synchronization, walk\-through browsing and configurable N x M tile
+layouts.
+.SH OPTIONS
+The standard GApplication options are supported:
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show help options and exit.
+.TP
+\fB\-\-help\-all\fR
+Show all help options and exit.
+.TP
+\fB\-\-help\-gapplication\fR
+Show GApplication options and exit.
+.PP
+Positional arguments are treated as DICOM files or DICOMDIRs to open
+at startup.
+.SH FILES
+.TP
+$XDG_CONFIG_HOME/aeskulap/settings.ini
+User settings (known servers, window/level presets, local AE title
+and port), in Glib::KeyFile INI format.
+.SH AUTHOR
+Alexander Pipelka <pipelka@teleweb.at>
+.PP
+This is free software; see the source for copying conditions.
+There is NO warranty; not even for MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE.

@@ -1,9 +1,30 @@
+aeskulap (0.3.0-1) unstable; urgency=medium
+
+  * New upstream release: complete rewrite of the application onto a
+    modern stack.
+    - Modern C++20 on gtkmm-4.0 / GTK 4 (replaces gtkmm-2.4 / GTK 2).
+    - Meson + Ninja build system (replaces autotools/automake).
+    - Gtk::Builder .ui files packaged as a GResource (replaces libglademm
+      and runtime .glade loading via binreloc).
+    - System DCMTK >= 3.6 via pkg-config (replaces the vendored DCMTK
+      3.5.4 that used to live in the source tree).
+    - Settings in a Glib::KeyFile INI file at
+      $XDG_CONFIG_HOME/aeskulap/settings.ini (replaces GConf).
+    - GIO menus/actions, Gtk::ColumnView study list.
+    - New unit test suite plus a synthetic DICOM test-data generator.
+  * debian/: modernized packaging — debhelper 13 with the meson
+    buildsystem and hardening; dropped the GConf postinst, the obsolete
+    .install/.dirs lists (meson install handles everything now) and the
+    autotools leftovers; DEP-5 copyright.
+
+ -- Alexander Pipelka <pipelka@teleweb.at>  Wed, 30 Dec 2026 12:34:02 +0100
+
 aeskulap (0.2.2-11beta1) feisty; urgency=low
 
   * added support for inverse PresentationLUTShape
   * use ImagerPixelSpacing if available
 
- -- Alexander Pipelka <pipelka@celeborn>  Wed,  5 Sep 2007 12:41:19 +0200
+ -- Alexander Pipelka <pipelka@teleweb.at>  Wed,  5 Sep 2007 12:41:19 +0200
 
 aeskulap (0.2.2-10beta1) feisty; urgency=low
 
@@ -15,7 +36,7 @@ aeskulap (0.2.2-10) feisty; urgency=low
 
   * added missing tags (AccessionNumber / Modality)
 
- -- Alexander Pipelka <pipelka@celeborn>  Tue, 15 May 2007 15:35:41 +0200
+ -- Alexander Pipelka <pipelka@teleweb.at>  Tue, 15 May 2007 15:35:41 +0200
 
 aeskulap (0.2.2-9) feisty; urgency=low
 
@@ -41,13 +62,13 @@ aeskulap (0.2.2-6) feisty; urgency=low
   * try to speed up queries (use image count information if available from SCP)
   * try to make the C-Find queries standard compliant
 
- -- Alexander Pipelka <pipelka@celeborn>  Thu, 10 May 2007 16:29:17 +0200
+ -- Alexander Pipelka <pipelka@teleweb.at>  Thu, 10 May 2007 16:29:17 +0200
 
 aeskulap (0.2.2-5) feisty; urgency=low
 
   * rebuild
 
- -- Alexander Pipelka <pipelka@celeborn>  Mon,  7 May 2007 11:12:48 +0200
+ -- Alexander Pipelka <pipelka@teleweb.at>  Mon,  7 May 2007 11:12:48 +0200
 
 aeskulap (0.2.2-4) feisty; urgency=low
 
@@ -59,34 +80,34 @@ aeskulap (0.2.2-3) feisty; urgency=low
 
   * packaging fix (include only needed files)
 
- -- Alexander Pipelka <pipelka@celeborn>  Thu,  3 May 2007 09:40:44 +0200
+ -- Alexander Pipelka <pipelka@teleweb.at>  Thu,  3 May 2007 09:40:44 +0200
 
 aeskulap (0.2.2-2) feisty; urgency=low
 
   * removed obsolete DCMTK header files
   * load the DCMTK dictionary manually on Windows
 
- -- Alexander Pipelka <pipelka@celeborn.bms-austria.com>  Wed, 25 Apr 2007 13:10:52 +0200
+ -- Alexander Pipelka <pipelka@teleweb.at.bms-austria.com>  Wed, 25 Apr 2007 13:10:52 +0200
 
 aeskulap (0.2.2-1) feisty; urgency=low
 
   * updated DCMTK to version 3.5.4
   * merged Gianluca's WIN32 changes
 
- -- Alexander Pipelka <pipelka@celeborn.bms-austria.com>  Tue, 24 Apr 2007 12:12:33 +0200
+ -- Alexander Pipelka <pipelka@teleweb.at.bms-austria.com>  Tue, 24 Apr 2007 12:12:33 +0200
 
 aeskulap (0.2.1-4) unstable; urgency=low
 
   * workaround for obvious gconfmm (2.6.16) bug
   * ignore non-pixel objects
 
- -- Alexander Pipelka <pipelka@celeborn.bms-austria.com>  Thu, 22 Feb 2007 14:38:04 +0100
+ -- Alexander Pipelka <pipelka@teleweb.at.bms-austria.com>  Thu, 22 Feb 2007 14:38:04 +0100
 
 aeskulap (0.2.1-3) unstable; urgency=low
 
   * removed i385 specific compiler options
 
- -- Alexander Pipelka <pipelka@celeborn.bms-austria.com>  Wed, 13 Dec 2006 15:28:44 +0100
+ -- Alexander Pipelka <pipelka@teleweb.at.bms-austria.com>  Wed, 13 Dec 2006 15:28:44 +0100
 
 aeskulap (0.2.1-2) unstable; urgency=low
 

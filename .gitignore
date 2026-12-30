@@ -2,7 +2,16 @@
 build/
 build-*/
 builddir/
+obj-*/
 subprojects/*/
+
+# Debian packaging artifacts (dpkg-buildpackage)
+debian/.debhelper/
+debian/files
+debian/*.log
+debian/*.substvars
+debian/debhelper-build-stamp
+debian/aeskulap/
 
 # Meson/Ninja artifacts
 meson-private/

@@ -13,11 +13,15 @@ install_data('aeskulap.desktop',
   install_dir: get_option('datadir') / 'applications',
 )
 
-# Application icon for the desktop entry (full icon set is the
-# config/data agent's job; pixmaps/ still holds the legacy icons).
+install_data('aeskulap.1',
+  install_dir: get_option('mandir') / 'man1',
+)
+
+# Application icon for the desktop entry (the rewritten UI uses themed
+# symbolic icons; only the app icon itself ships as a file).
 install_data('../pixmaps/aeskulap.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps',
 )
 install_data('../pixmaps/aeskulap.png',
-  install_dir: get_option('datadir') / 'icons' / 'hicolor' / '48x48' / 'apps',
+  install_dir: get_option('datadir') / 'icons' / 'hicolor' / '64x64' / 'apps',
 )
