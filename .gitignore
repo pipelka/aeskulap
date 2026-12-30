@@ -1,0 +1,17 @@
+# Build directories
+build/
+build-*/
+builddir/
+subprojects/*/
+
+# Meson/Ninja artifacts
+meson-private/
+meson-logs/
+meson-info/
+compile_commands.json
+
+# Editor/OS noise
+*.swp
+*~
+.directory
+.DS_Store

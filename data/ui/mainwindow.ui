@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- PLACEHOLDER (Phase 0): the app-shell agent replaces this with the real
+     main window UI converted from the old src/aeskulap.glade
+     (glade-2 format). Keep widget ids stable once other code depends on
+     them; Gtk::Builder loads this from the GResource bundle at runtime. -->
+<interface>
+  <requires lib="gtk+" version="4.0"/>
+  <object class="GtkLabel" id="placeholder_label">
+    <property name="label">Aeskulap (rewrite skeleton)</property>
+  </object>
+</interface>

@@ -1,0 +1,3 @@
+# Options
+option('gtk4', type: 'boolean', value: true,
+       description: 'build the GUI (requires gtk4 + gtkmm-4.0); disable for a headless core build')
