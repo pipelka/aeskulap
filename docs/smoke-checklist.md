@@ -54,6 +54,19 @@ Known dcmqrscp 3.6.7 quirks (server-side, not the app): crashes on
 `StudyDate="*"` matching keys and on bare TCP probes; use default fork
 mode; it does not return NumberOfStudyRelatedInstances/ModalitiesInStudy.
 
+## Known platform issues
+
+- **GTK 4.8.3 Wayland menu regression (Debian bookworm)**: on GTK
+  4.8.3+deb12u1, opening any menu/popover on the *Wayland* backend logs
+  `gtk_widget_size_allocate(): ... GtkPopoverContent ... width 0 and
+  height -12` + `pixman_region32_init_rect: Invalid rectangle passed`
+  and the popover does not render. This is an upstream GTK regression
+  (also hits gnome-control-center, easyeffects, gnome-text-editor; see
+  the Arch Linux bug task 77755 and Crostini reports) — not an Aeskulap
+  bug. The X11 backend is unaffected. Workaround on affected systems:
+  `GDK_BACKEND=x11 aeskulap ...` (runs under XWayland). Dialogs (e.g.
+  Preferences via Ctrl+P) are separate windows and are NOT affected.
+
 ## Packaging
 
 - [ ] `dpkg-buildpackage -us -uc -b` builds; `lintian` exits 0.
