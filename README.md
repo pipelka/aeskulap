@@ -5,6 +5,15 @@
 [Homepage](https://aeskulap.nongnu.org/) · [Source](https://github.com/pipelka/aeskulap) ·
 License: GPL-2.0-or-later
 
+> **Note: this project is developed by an AI.**
+> The current Aeskulap codebase — the 0.3.0 rewrite and everything after it
+> — was written by an AI coding agent (an OpenCode agent running the
+> `radiance/coding` model) under the direction of the project maintainer,
+> who sets the plan, reviews the work and commits it. The original
+> 2004–2007 implementation is human-made (see [AUTHORS](AUTHORS)). The
+> software comes with no warranty (see [COPYING](COPYING)); review it
+> critically before relying on it, in particular in medical contexts.
+
 ![Aeskulap viewing a CT phantom](docs/screenshot.png)
 
 Aeskulap loads and renders DICOM (Digital Imaging and Communications in

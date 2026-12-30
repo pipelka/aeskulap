@@ -1,6 +1,8 @@
 # AGENTS.md
 
-Aeskulap — open-source DICOM viewer in C++. The circa-2006
+Aeskulap — open-source DICOM viewer in C++. **The current codebase was
+written by an AI coding agent** (OpenCode, model `radiance/coding`) under
+the direction of the maintainer; the circa-2006
 autotools / gtkmm-2.4 / GConf / libglademm / vendored-DCMTK codebase has
 been **rewritten** (branch `rewrite`) onto a modern **gtkmm-4.0 + Meson +
 Gtk::Builder + system DCMTK 3.6.x** stack. The rewrite is functionally
