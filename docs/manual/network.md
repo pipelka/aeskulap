@@ -56,8 +56,8 @@ below).
 
 ## Fetching a study (C-MOVE)
 
-Select a query result and press **Fetch** (down-arrow tray button) — clicking
-a query result row fetches it directly. Aeskulap
+Select a query result and press **Fetch** (button below the study tree) —
+clicking a query result row fetches it directly. Aeskulap
 sends C-MOVE to the server with your local AE title/port as the destination;
 the server pushes the instances to your listener, which assembles them into a
 study with a progress dialog.
@@ -69,7 +69,8 @@ study with a progress dialog.
 
 ## Pushing a study (C-STORE)
 
-Select a locally loaded study and press **Store** (upload tray button).
+Select a locally loaded study and press **Store** (button below the study
+tree).
 Aeskulap presents it to the selected server as a C-STORE SCP peer; the server
 acks each instance.
 

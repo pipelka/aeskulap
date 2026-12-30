@@ -12,14 +12,15 @@ The window has four regions:
 
 - **Query panel and study browser** (left): the network filters and buttons
   on top, the shared study tree (local + query results, study → series →
-  image) below. The whole panel
+  image) below, and the **Fetch** / **Store** / **Remove** buttons acting on
+  the selected tree row underneath. The whole panel
   collapses with the panel button next to the menu button in the title bar;
   the viewer then uses the full width, and the divider position is restored
   when the panel comes back. It starts collapsed, and the choice persists
   across launches (`sidebar-collapsed` in the `[ui]` group of the settings
   file).
 - **Toolbar** (top right): file actions, viewer tools, layout menu, the
-  series combo, window/level presets and the network actions.
+  series combo and the window/level presets.
 - **Viewer** (right): the tiled display of the selected series.
 - **Filmstrip and status bar** (bottom): one thumbnail per instance of the
   selected series; the status bar shows the active instance (`Image N`).
@@ -36,9 +37,6 @@ The toolbar tools (left to right):
 | crosshair | **3D cursor** | click/drag places the synchronized cursor |
 | grid | **Tiler layout** | menu: Automatic, 1 × 1, 2 × 2, 3 × 3, 2 × 3, 3 × 2 |
 | (label) | **Window/Level…** | preset dialog |
-| down-arrow tray | **Fetch (C-MOVE)** | fetch selected query result |
-| upload tray | **Store (C-STORE)** | push current study to server |
-| cross-out | **Remove study** | drop selected study |
 
 ## Mouse and keyboard
 

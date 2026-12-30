@@ -54,7 +54,8 @@ after the study has been fetched (see [Network](network.md)).
 
 - **Local studies** button (query panel): switch the tree back to the
   studies loaded locally instead of network query results.
-- **Remove study** button (toolbar): drop the selected study from the pool.
+- **Remove** button (below the study tree): drop the selected study from
+  the pool.
 
 ## Practice data
 

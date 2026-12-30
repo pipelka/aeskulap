@@ -118,8 +118,8 @@ See [INSTALL](INSTALL) for the full build documentation.
   Mediastinum, Spine, Vertebrae) are seeded.
 - **Network**: configure servers under ☰ → *Preferences* (Ctrl+P) → *Servers*.
   *Test connection* runs C-ECHO, *Search* runs a C-FIND study query with the
-  filters above it; the toolbar's fetch/store buttons move a selected study
-  from a server (C-MOVE) or push a local study to a server (C-STORE).
+  filters above it; the study tree's *Fetch*/*Store* buttons move a selected
+  study from a server (C-MOVE) or push a local study to a server (C-STORE).
 - **Keyboard**: Ctrl+O open file, Ctrl+P preferences, F11 fullscreen,
   Ctrl+Q quit.
 
