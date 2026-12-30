@@ -15,3 +15,8 @@ compile_commands.json
 *~
 .directory
 .DS_Store
+
+# Generated test data (tests/generate_testdata.py output) + Python cache
+testdata/
+__pycache__/
+*.pyc
