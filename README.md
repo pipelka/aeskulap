@@ -105,8 +105,9 @@ See [INSTALL](INSTALL) for the full build documentation.
 - **Open local data**: `aeskulap file.dcm …`, or ☰ menu → *Open DICOM
   File…* / *Open DICOMDIR…* (Ctrl+O). A path whose basename is `DICOMDIR`
   is loaded as a directory structure.
-- **Study list**: local studies and C-FIND results share one list; select a
-  study to browse its series and images.
+- **Study browser**: local studies and C-FIND results share one tree
+  (study → series → image); click a row to open the study, jump to a series
+  or show a single image.
 - **Viewing**: drag with the window/level tool to adjust contrast; the
   value picker reads out pixel values; the 3D cursor syncs cursor position
   across tiled views; Shift+drag or Shift+wheel walks through a series;
@@ -216,7 +217,8 @@ details and [docs/rewrite-plan.md](docs/rewrite-plan.md) for the plan the
 0.3.0 — 2026: complete rewrite (this release). C++20 on gtkmm-4.0/GTK 4,
 Meson + Ninja, Gtk::Builder `.ui` files as GResource, system DCMTK ≥ 3.6
 (replacing a vendored DCMTK 3.5.4), KeyFile settings (replacing GConf),
-GIO menus/actions, ColumnView lists, dcmimgle→cairo rendering, unit tests
+GIO menus/actions, TreeView study browser, dcmimgle→cairo rendering, unit
+tests
 and a synthetic test-data generator. Developed with AI assistance (OpenCode
 coding agent, model radiance/coding) under maintainer direction.
 

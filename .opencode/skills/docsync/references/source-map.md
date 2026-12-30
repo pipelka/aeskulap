@@ -20,7 +20,7 @@ The audit script (`scripts/audit.sh`) prints the raw ground truth for the
 | `docs/manual/preferences.md` first-run preset seeding (six CT presets, C/W values) | seeded presets | `configuration/settings.cc` seeding code |
 | `docs/manual/network.md` operations (C-ECHO/C-FIND/C-STORE/C-MOVE), empty-filter quirk, dcmqrscp notes | network behaviour | `imagepool/network.hh` methods, C-FIND tag construction in `imagepool/network.cc` / `imagepool/pool.cc` |
 | `docs/manual/network.md` + `images/settings-servers.png` server fields (lossy, relational, group) | Server model | `configuration/settings.hh` `Server`, checkboxes in `data/ui/settingsdialog.ui` |
-| `docs/manual/opening-images.md` (files, DICOMDIR, multiframe, study list) | loaders | `imagepool/pool.cc` loaders; `samples/README.md` attribution |
+| `docs/manual/opening-images.md` (files, DICOMDIR, multiframe, study browser) | loaders | `imagepool/pool.cc` loaders; `samples/README.md` attribution |
 | `docs/manual/installation.md`, README build section, `AGENTS.md` | build commands, dependencies | `meson.build`, `debian/control`, `debian/rules` |
 | `docs/manual/introduction.md` + `troubleshooting.md` + README limitations | JPEG2000/CharLS, C-MOVE memory-only, GTK 4.8.3 Wayland popover regression | code comments in `imagepool/`, `docs/rewrite-plan.md` known limitations |
 | `mkdocs.yml` nav | every `docs/**/*.md` reachable; no dead targets | `mkdocs.yml` vs `docs/` tree (audit script checks both directions) |

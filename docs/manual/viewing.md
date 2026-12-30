@@ -2,15 +2,17 @@
 
 ## The main window
 
-![Aeskulap main window: query panel and study list on the left, toolbar and tiled viewer on the right, series filmstrip below](../screenshot.png)
+![Aeskulap main window: query panel and study browser tree on the left, toolbar and tiled viewer on the right, series filmstrip below](../screenshot.png)
 
 *The main window with a six-slice chest CT series loaded (the bundled
-[sample data](opening-images.md)): tiled viewer, filmstrip and study list.*
+[sample data](opening-images.md)): the study browser tree (study → series →
+image), tiled viewer and filmstrip.*
 
 The window has four regions:
 
-- **Query panel and study list** (left): the network filters and buttons on
-  top, the shared study list (local + query results) below. The whole panel
+- **Query panel and study browser** (left): the network filters and buttons
+  on top, the shared study tree (local + query results, study → series →
+  image) below. The whole panel
   collapses with the panel button next to the menu button in the title bar;
   the viewer then uses the full width, and the divider position is restored
   when the panel comes back. It starts collapsed, and the choice persists

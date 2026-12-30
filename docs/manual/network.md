@@ -43,7 +43,7 @@ The query panel (left side) filters:
 - Study date from / to (`YYYYMMDD`)
 
 Pick a server in the **Server** combo and press **Search**. Matching studies
-appear in the study list (switch back with **Local studies**). Leave
+appear in the study browser (switch back with **Local studies**). Leave
 filters blank for "no restriction": unset keys are sent empty (= match all),
 except PatientName, which is sent as `*` because some PACS require it to be
 present. `StudyDate` is never sent as `*` (some servers crash on it — see
@@ -56,7 +56,8 @@ below).
 
 ## Fetching a study (C-MOVE)
 
-Select a query result and press **Fetch** (down-arrow tray button). Aeskulap
+Select a query result and press **Fetch** (down-arrow tray button) — clicking
+a query result row fetches it directly. Aeskulap
 sends C-MOVE to the server with your local AE title/port as the destination;
 the server pushes the instances to your listener, which assembles them into a
 study with a progress dialog.

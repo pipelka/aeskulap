@@ -33,14 +33,26 @@ Supported pixel encodings: uncompressed (explicit and implicit VR little
 endian), RLE, JPEG baseline (lossless and lossy). JPEG 2000 transfer syntaxes
 are **not** supported (see [Troubleshooting](troubleshooting.md)).
 
-## The study list
+## The study browser
 
-Loaded studies and query results share one list (left panel, lower half).
-Columns: **Patient**, **Patient ID**, **Date**, **Description**, **Images**
-(instance count). Selecting a study shows its series in the **Series** combo
-at the top of the viewer; the viewer tiles the series' instances.
+Loaded studies and query results share one tree (left panel, lower half):
+**study → series → image**, expandable row by row, with icons (folder icons
+for local studies, a remote-folder icon for query results). Columns:
+**Patient**, **Birth date**, **Description**, **Modality**, **Date/time**,
+**Station**, **Server**.
 
-- **Local studies** button (query panel): switch the list back to the
+Clicking a row:
+
+- a **study** shows its series in the **Series** combo at the top of the
+  viewer and tiles the first series' instances;
+- a **series** jumps the viewer to that series;
+- a single **image** shows that image alone (the filmstrip follows the
+  selection).
+
+Query results only carry the study level — their series and images appear
+after the study has been fetched (see [Network](network.md)).
+
+- **Local studies** button (query panel): switch the tree back to the
   studies loaded locally instead of network query results.
 - **Remove study** button (toolbar): drop the selected study from the pool.
 

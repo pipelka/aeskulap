@@ -22,7 +22,7 @@ build and basic usage; the chapters here go deeper.
 | --- | --- |
 | [Introduction](manual/introduction.md) | What Aeskulap does, platform notes |
 | [Installation](manual/installation.md) | Package, build from source, first run |
-| [Opening images](manual/opening-images.md) | Files, DICOMDIRs, the study list |
+| [Opening images](manual/opening-images.md) | Files, DICOMDIRs, the study browser |
 | [Viewing and tools](manual/viewing.md) | Tiling, window/level, cursor, walk-through |
 | [Network](manual/network.md) | Servers, C-ECHO/C-FIND/C-STORE/C-MOVE |
 | [Preferences and settings](manual/preferences.md) | The settings file, presets |
