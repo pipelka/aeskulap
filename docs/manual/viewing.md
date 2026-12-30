@@ -80,6 +80,8 @@ series.*
 - The **filmstrip** under the viewer shows every instance of the selected
   series as a thumbnail; the current instance is highlighted. Shift+drag or
   Shift+wheel over a view walks the series and keeps the filmstrip in sync.
+  The thumbnail size is configurable (Preferences → **Interface**, 64–512 px,
+  default 192); an open filmstrip resizes live.
 
 ![The tiler layout menu: Automatic plus the fixed 1 × 1, 2 × 2, 3 × 3, 2 × 3 and 3 × 2 grids](images/layout-menu.png)
 

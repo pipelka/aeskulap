@@ -1,7 +1,7 @@
 # Preferences and settings
 
 Open preferences with <kbd>Ctrl</kbd>+<kbd>P</kbd> or ☰ → *Preferences*.
-The dialog has three pages:
+The dialog has four pages:
 
 1. **Local DICOM entity** — AE title, listening port, character encoding
    (see [Network](network.md)).
@@ -9,6 +9,9 @@ The dialog has three pages:
 3. **Presets** — window/level presets: a list (name, modality, description,
    center, width) with **Add** / **Remove**. The *Window/Level…* toolbar
    button applies presets to the active view.
+4. **Interface** — the series-filmstrip thumbnail size: edge length of the
+   square thumbnails in pixels (64–512, default 192); it applies
+   immediately to an open filmstrip.
 
 ![Preferences dialog, Local DICOM page: AE title, listening port and character set](images/settings-local.png)
 
@@ -21,6 +24,10 @@ The dialog has three pages:
 ![Preferences dialog, Window/Level page: preset table with modality, description, center and width, plus preset details](images/settings-presets.png)
 
 *Window/Level page: the preset table and the details of the selected preset.*
+
+![Preferences dialog, Interface page: thumbnail size spin button for the series filmstrip](images/settings-interface.png)
+
+*Interface page: the filmstrip thumbnail size, in pixels.*
 
 ## Where settings live
 
@@ -60,6 +67,7 @@ width = 350
 
 [ui]
 sidebar-collapsed = true
+filmstrip-size = 192
 ```
 
 - The file is written by the application when you save preferences; the
@@ -68,9 +76,10 @@ sidebar-collapsed = true
 - Hand-editing is supported but prefer the UI: a malformed file is ignored
   per-section, and `count` must match the numbered groups.
 - There is **no automatic migration** from the old GConf backend.
-- The `[ui]` group holds window-state the application manages itself (the
-  collapsed left panel); it is rewritten whenever the panel button is
-  pressed. The Preferences dialog does not show it.
+- The `[ui]` group holds interface state: `sidebar-collapsed` (the left
+  panel, rewritten whenever the panel button is pressed and not shown in the
+  dialog) and `filmstrip-size` (the filmstrip thumbnail size, shown on the
+  **Interface** page).
 
 ## First-run presets
 
