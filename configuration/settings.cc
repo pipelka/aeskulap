@@ -50,6 +50,7 @@
 //
 //   [ui]
 //   sidebar-collapsed = true     # left panel collapsed at startup
+//   filmstrip-size = 192         # filmstrip thumbnail edge length (px)
 //
 // Empty top-level scalars fall back to the documented defaults (old GConf
 // backend semantics: empty local_aet/characterset meant "use default").
@@ -64,6 +65,7 @@
 #include <glibmm/refptr.h>
 #include <glibmm/ustring.h>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 
@@ -76,6 +78,7 @@ constexpr const char* kDefaultAeTitle = "AESKULAP";
 constexpr unsigned int kDefaultLocalPort = 6000;
 constexpr const char* kDefaultEncoding = "ISO_IR 100";
 constexpr unsigned int kDefaultServerPort = 104;
+constexpr int kDefaultFilmstripSize = 192;
 
 // Default CT window/level presets seeded on first run, matching the old
 // GConf backend's add_default_presets_ct() (aconfiguration.cpp; the values
@@ -176,6 +179,7 @@ struct Settings::Impl {
     std::vector<Server> servers;
     std::vector<WindowLevelPreset> presets;
     bool sidebar_collapsed = true;
+    int filmstrip_size = kDefaultFilmstripSize;
 };
 
 Settings& Settings::instance()
@@ -205,6 +209,7 @@ void Settings::load()
     d->servers.clear();
     d->presets.clear();
     d->sidebar_collapsed = true;
+    d->filmstrip_size = kDefaultFilmstripSize;
 
     const std::string file = Glib::filename_from_utf8(d->path);
     if (!Glib::file_test(file, Glib::FileTest::EXISTS)) {
@@ -240,6 +245,11 @@ void Settings::load()
 
     // --- UI state ([ui]) ---
     d->sidebar_collapsed = read_bool(*keyfile, "ui", "sidebar-collapsed", true);
+    d->filmstrip_size =
+        std::clamp(static_cast<int>(read_int(*keyfile, "ui", "filmstrip-size",
+                                                kDefaultFilmstripSize)),
+                   Settings::kMinFilmstripThumbnailSize,
+                   Settings::kMaxFilmstripThumbnailSize);
 
     // --- Servers ([servers] count + [server N]) ---
     const long server_count = read_int(*keyfile, "servers", "count", 0);
@@ -303,6 +313,7 @@ void Settings::save()
     }
 
     keyfile->set_boolean("ui", "sidebar-collapsed", d->sidebar_collapsed);
+    keyfile->set_integer("ui", "filmstrip-size", d->filmstrip_size);
 
     keyfile->set_integer("presets", "count", static_cast<long>(d->presets.size()));
     for (std::size_t i = 0; i < d->presets.size(); ++i) {
@@ -372,6 +383,22 @@ bool Settings::sidebarCollapsed() const
 void Settings::setSidebarCollapsed(bool collapsed)
 {
     d->sidebar_collapsed = collapsed;
+    changed.emit();
+}
+
+int Settings::filmstripThumbnailSize() const
+{
+    return d->filmstrip_size;
+}
+
+void Settings::setFilmstripThumbnailSize(int size)
+{
+    const int clamped =
+        std::clamp(size, kMinFilmstripThumbnailSize, kMaxFilmstripThumbnailSize);
+    if (clamped == d->filmstrip_size) {
+        return;
+    }
+    d->filmstrip_size = clamped;
     changed.emit();
 }
 

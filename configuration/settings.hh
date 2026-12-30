@@ -92,6 +92,15 @@ public:
     bool sidebarCollapsed() const;
     void setSidebarCollapsed(bool collapsed);
 
+    /// Edge length in px of the square filmstrip thumbnails ([ui] group,
+    /// key filmstrip-size); clamped to [kMinFilmstripThumbnailSize,
+    /// kMaxFilmstripThumbnailSize]. Default 192.
+    int filmstripThumbnailSize() const;
+    void setFilmstripThumbnailSize(int size);
+
+    static constexpr int kMinFilmstripThumbnailSize = 64;
+    static constexpr int kMaxFilmstripThumbnailSize = 512;
+
     /// Best preset for modality+description (old Configuration::get_windowlevel):
     /// exact description match first, then modality match, then first preset
     /// with empty modality. Returns false when nothing matches.

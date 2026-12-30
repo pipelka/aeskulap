@@ -325,7 +325,7 @@ void MainWindow::init_viewer()
 
     m_series_view = std::make_unique<Aeskulap::SeriesView>();
     if (m_series_view) {
-        // Height follows the filmstrip content (one kCell row); SeriesView
+        // Height follows the filmstrip content (one cell row); SeriesView
         // enforces its own minimum, so no size request is needed here.
         m_series_view->set_visible(false);
         // Same side margins as tiler_box (data/ui/mainwindow.ui) so the
@@ -407,6 +407,12 @@ void MainWindow::connect_signals()
     m_settings_changed_connection =
         Aeskulap::Settings::instance().changed.connect([this]() {
             refresh_server_combo();
+            // The filmstrip size applies to the open strip immediately
+            // (no-op while it is empty/hidden).
+            if (m_series_view) {
+                m_series_view->setCellSize(
+                    Aeskulap::Settings::instance().filmstripThumbnailSize());
+            }
         });
 }
 
@@ -733,6 +739,7 @@ void MainWindow::show_series(int index)
     // Filmstrip: SeriesView owns one Display per instance. The shared_ptr
     // aliases the series element inside the study (study outlives the view).
     if (m_series_view) {
+        m_series_view->setCellSize(Aeskulap::Settings::instance().filmstripThumbnailSize());
         auto series_ptr = std::shared_ptr<Aeskulap::Series>(
             m_current_study, &m_current_study->series[static_cast<std::size_t>(index)]);
         m_series_view->setSeries(series_ptr);

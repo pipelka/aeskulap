@@ -832,7 +832,7 @@ struct SeriesView::Impl {
     Glib::RefPtr<Gtk::Adjustment> hadjustment;
 
     // Cell geometry for scroll<->index mapping (fixed by the size request).
-    static constexpr int kCell = 256;
+    int cell_size = 192;
 
     // Walk-through state (shift+left-drag or shift+wheel)
     bool walking = false;
@@ -870,15 +870,15 @@ struct SeriesView::Impl {
         }
     }
 
-    /// Scroll so that display `index` is fully visible (cells are kCell wide,
-    /// no spacing).
+    /// Scroll so that display `index` is fully visible (cells are
+    /// cell_size wide, no spacing).
     void scrollToVisible(int index)
     {
         if (hadjustment == nullptr || index < 0 || index >= static_cast<int>(displays.size())) {
             return;
         }
-        const double x0 = static_cast<double>(index) * kCell;
-        const double x1 = x0 + kCell;
+        const double x0 = static_cast<double>(index) * cell_size;
+        const double x1 = x0 + cell_size;
         const double value = hadjustment->get_value();
         const double page = hadjustment->get_page_size();
         if (x0 < value) {
@@ -1004,7 +1004,7 @@ struct SeriesView::Impl {
             return;
         }
         // Active == left-most (partially) visible cell.
-        int index = static_cast<int>(hadjustment->get_value() / kCell);
+        int index = static_cast<int>(hadjustment->get_value() / cell_size);
         index = std::clamp(index, 0, static_cast<int>(displays.size()) - 1);
         setActive(index);
     }
@@ -1021,9 +1021,9 @@ SeriesView::SeriesView()
 
     // The strip must be as tall as its cells: GtkScrolledWindow does not
     // propagate its content's natural height by default, so a parent box
-    // would allocate only the minimum and clip the (kCell-sized) thumbnails.
+    // would allocate only the minimum and clip the (cell-sized) thumbnails.
     set_propagate_natural_height(true);
-    set_size_request(-1, Impl::kCell);
+    set_size_request(-1, d->cell_size);
 
     // Black background over the whole strip (see ensure_filmstrip_css); the
     // GdkDisplay only exists once the widget is mapped.
@@ -1068,7 +1068,7 @@ void SeriesView::setSeries(const std::shared_ptr<Series>& series)
         for (const auto& instance : series->instances) {
             auto display = std::make_shared<Display>();
             display->setInstance(instance);
-            display->set_size_request(Impl::kCell, Impl::kCell);
+            display->set_size_request(d->cell_size, d->cell_size);
             d->grid->attach(*display, col, 0, 1, 1);
             display->show();
 
@@ -1100,6 +1100,28 @@ void SeriesView::setSeries(const std::shared_ptr<Series>& series)
 std::shared_ptr<Series> SeriesView::series() const
 {
     return d->series;
+}
+
+void SeriesView::setCellSize(int size)
+{
+    const int clamped = std::clamp(size, kMinCellSize, kMaxCellSize);
+    if (clamped == d->cell_size) {
+        return;
+    }
+    d->cell_size = clamped;
+    for (const auto& display : d->displays) {
+        if (display) {
+            display->set_size_request(clamped, clamped);
+        }
+    }
+    // The strip's minimum height follows the cells (propagate-natural-height
+    // handles the rest on the next layout).
+    set_size_request(-1, clamped);
+}
+
+int SeriesView::cellSize() const
+{
+    return d->cell_size;
 }
 
 const std::vector<std::shared_ptr<Display>>& SeriesView::displays() const

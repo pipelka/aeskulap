@@ -94,6 +94,9 @@ private:
     Gtk::SpinButton* m_spin_local_port = nullptr;
     Gtk::ComboBoxText* m_combo_encoding = nullptr;
 
+    // --- Interface page ---
+    Gtk::SpinButton* m_spin_filmstrip_size = nullptr;
+
     // --- Servers page ---
     Glib::RefPtr<Gio::ListStore<StoreItem>> m_server_store;
     Glib::RefPtr<Gtk::SingleSelection> m_server_selection;

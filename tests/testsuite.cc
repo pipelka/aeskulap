@@ -64,6 +64,7 @@ static void test_settings_defaults()
     CHECK(settings.encoding() == "ISO_IR 100");
     CHECK(settings.servers().empty());
     CHECK(settings.presets().empty());
+    CHECK(settings.filmstripThumbnailSize() == 192);
 }
 
 static void test_settings_preset_lookup()
@@ -168,6 +169,16 @@ static void test_settings_roundtrip()
     CHECK(sawAbdomen);
     CHECK(sawLung);
 
+    // Filmstrip thumbnail size: default, clamping and persistence.
+    CHECK(settings.filmstripThumbnailSize() == 192);
+    settings.setFilmstripThumbnailSize(10);
+    CHECK(settings.filmstripThumbnailSize() ==
+          Aeskulap::Settings::kMinFilmstripThumbnailSize);
+    settings.setFilmstripThumbnailSize(9999);
+    CHECK(settings.filmstripThumbnailSize() ==
+          Aeskulap::Settings::kMaxFilmstripThumbnailSize);
+    settings.setFilmstripThumbnailSize(160);
+
     // Mutate and persist.
     Aeskulap::Server server;
     server.title = "Local test PACS";
@@ -187,6 +198,7 @@ static void test_settings_roundtrip()
     CHECK(settings.servers()[0].aeTitle == "TESTPACS");
     CHECK(settings.servers()[0].lossy);
     CHECK(settings.presets().size() == 6);
+    CHECK(settings.filmstripThumbnailSize() == 160);
 
     // Tolerant parsing: an unparsable file keeps the defaults, no crash.
     if (std::FILE* f = std::fopen(settings.path().c_str(), "wb")) {
@@ -197,6 +209,7 @@ static void test_settings_roundtrip()
     CHECK(settings.localAeTitle() == "AESKULAP");
     CHECK(settings.servers().empty());
     CHECK(settings.presets().empty());  // file exists -> no seeding
+    CHECK(settings.filmstripThumbnailSize() == 192);  // unparsable -> default
 }
 
 /// Write a minimal but valid 64x64 8-bit CT instance (dataset W/L 250/50,

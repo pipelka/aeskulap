@@ -128,8 +128,9 @@ private:
 /// scrolls/walks through the instances ("walk through" browsing).
 ///
 /// Sizing: the strip's natural height follows its content (one row of
-/// kCell-sized cells) and is never smaller than a cell, so thumbnails are
-/// not clipped vertically; only the horizontal axis scrolls. The whole
+/// square cells) and is never smaller than a cell, so thumbnails are
+/// not clipped vertically; only the horizontal axis scrolls. The cell
+/// edge length is configurable (setCellSize, default 192 px). The whole
 /// strip paints black and carries a thin frame (CSS class "filmstrip"),
 /// like the Display surfaces.
 ///
@@ -146,6 +147,15 @@ public:
     /// (Re)build the strip: one Display per instance of the series.
     void setSeries(const std::shared_ptr<Series>& series);
     std::shared_ptr<Series> series() const;
+
+    /// Thumbnail edge length in px (square cells); clamped to
+    /// [kMinCellSize, kMaxCellSize]. Changing it resizes the existing cells
+    /// in place. MainWindow applies Settings::filmstripThumbnailSize().
+    void setCellSize(int size);
+    int cellSize() const;
+
+    static constexpr int kMinCellSize = 64;
+    static constexpr int kMaxCellSize = 512;
 
     /// All displays in the strip (stable after setSeries).
     const std::vector<std::shared_ptr<Display>>& displays() const;

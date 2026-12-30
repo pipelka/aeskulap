@@ -469,6 +469,60 @@
             </child>
           </object>
         </child>
+
+        <child>
+          <object class="GtkBox" id="page_interface">
+            <property name="orientation">vertical</property>
+            <property name="spacing">12</property>
+
+            <child>
+              <object class="GtkFrame">
+                <property name="label" translatable="yes">Series filmstrip</property>
+                <child>
+                  <object class="GtkGrid">
+                    <property name="column-spacing">6</property>
+                    <property name="row-spacing">6</property>
+                    <property name="margin-start">6</property>
+                    <property name="margin-end">6</property>
+                    <property name="margin-top">6</property>
+                    <property name="margin-bottom">6</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes">Thumbnail size</property>
+                        <property name="halign">start</property>
+                        <property name="tooltip-text" translatable="yes">Edge length of the square thumbnails, in pixels</property>
+                        <layout>
+                          <property name="column">0</property>
+                          <property name="row">0</property>
+                        </layout>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkSpinButton" id="spin_filmstrip_size">
+                        <property name="width-request">220</property>
+                        <layout>
+                          <property name="column">1</property>
+                          <property name="row">0</property>
+                        </layout>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Edge length (in pixels) of the square thumbnails in the series filmstrip. Applies immediately to an open filmstrip.</property>
+                <property name="wrap">True</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="dim-label"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
       </object>
     </child>
   </object>

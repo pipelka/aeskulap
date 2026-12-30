@@ -301,6 +301,7 @@ SettingsDialog::SettingsDialog(Gtk::Window& parent)
         set_page("page_local", "local", gettext("Local DICOM"));
         set_page("page_servers", "servers", gettext("Servers"));
         set_page("page_presets", "presets", gettext("Window/Level"));
+        set_page("page_interface", "interface", gettext("Interface"));
     }
 
     // --- Local DICOM page ---
@@ -314,6 +315,16 @@ SettingsDialog::SettingsDialog(Gtk::Window& parent)
     if (m_combo_encoding != nullptr) {
         for (const auto* cs : kCharacterSets)
             m_combo_encoding->append(cs);
+    }
+
+    // --- Interface page ---
+    m_spin_filmstrip_size =
+        m_builder->get_widget<Gtk::SpinButton>("spin_filmstrip_size");
+    if (m_spin_filmstrip_size != nullptr) {
+        m_spin_filmstrip_size->set_range(Aeskulap::Settings::kMinFilmstripThumbnailSize,
+                                         Aeskulap::Settings::kMaxFilmstripThumbnailSize);
+        m_spin_filmstrip_size->set_digits(0);
+        m_spin_filmstrip_size->set_increments(16, 80);
     }
 
     // --- Servers page ---
@@ -501,6 +512,8 @@ void SettingsDialog::load_from_settings()
             m_combo_encoding->append(encoding);
         m_combo_encoding->set_active_text(encoding.empty() ? "ISO_IR 100" : encoding);
     }
+    if (m_spin_filmstrip_size != nullptr)
+        m_spin_filmstrip_size->set_value(settings.filmstripThumbnailSize());
 
     m_servers = settings.servers();
     m_presets = settings.presets();
@@ -531,6 +544,9 @@ void SettingsDialog::save_to_settings()
         if (!text.empty())
             settings.setEncoding(text);
     }
+    if (m_spin_filmstrip_size != nullptr)
+        settings.setFilmstripThumbnailSize(
+            static_cast<int>(m_spin_filmstrip_size->get_value()));
 
     // Replace the server/preset lists wholesale.
     for (std::size_t i = settings.servers().size(); i > 0; --i)
