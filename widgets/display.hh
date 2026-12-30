@@ -127,6 +127,10 @@ private:
 /// scrolling strip with one Display per instance; shift+left-drag anywhere
 /// scrolls/walks through the instances ("walk through" browsing).
 ///
+/// Sizing: the strip's natural height follows its content (one row of
+/// kCell-sized cells) and is never smaller than a cell, so thumbnails are
+/// not clipped vertically; only the horizontal axis scrolls.
+///
 /// Known limitation: the frozen Instance API only renders at full resolution,
 /// so every visible cell decodes + caches a full-size buffer even though it is
 /// displayed downscaled. Long series can therefore use significant memory and

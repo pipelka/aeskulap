@@ -997,6 +997,12 @@ SeriesView::SeriesView()
 
     set_policy(Gtk::PolicyType::AUTOMATIC, Gtk::PolicyType::AUTOMATIC);
 
+    // The strip must be as tall as its cells: GtkScrolledWindow does not
+    // propagate its content's natural height by default, so a parent box
+    // would allocate only the minimum and clip the (kCell-sized) thumbnails.
+    set_propagate_natural_height(true);
+    set_size_request(-1, Impl::kCell);
+
     d->hadjustment = get_hadjustment();
     if (d->hadjustment) {
         d->hadjustment->signal_value_changed().connect([this] { d->onScrollPositionChanged(); });

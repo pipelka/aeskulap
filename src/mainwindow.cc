@@ -325,8 +325,9 @@ void MainWindow::init_viewer()
 
     m_series_view = std::make_unique<Aeskulap::SeriesView>();
     if (m_series_view) {
+        // Height follows the filmstrip content (one kCell row); SeriesView
+        // enforces its own minimum, so no size request is needed here.
         m_series_view->set_visible(false);
-        m_series_view->set_size_request(-1, 170);
     }
     if (m_viewer != nullptr && m_series_view)
         m_viewer->append(*m_series_view);
