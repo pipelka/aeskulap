@@ -14,7 +14,11 @@ License: GPL-2.0-or-later
 > software comes with no warranty (see [COPYING](COPYING)); review it
 > critically before relying on it, in particular in medical contexts.
 
-![Aeskulap viewing a CT phantom](docs/screenshot.png)
+![Aeskulap viewing a chest CT series from the bundled sample data](docs/screenshot.png)
+
+Aeskulap viewing six consecutive slices of a real chest CT from the bundled
+sample data (patient `LIDC-IDRI-0001`, The Cancer Imaging Archive,
+CC BY 3.0 — see [samples/README.md](samples/README.md)).
 
 Aeskulap loads and renders DICOM (Digital Imaging and Communications in
 Medicine) images, and acts as a DICOM network client: it queries, fetches
@@ -45,6 +49,9 @@ system DCMTK ≥ 3.6** (see [History](#history) and
 - **i18n**: gettext translations (de, en, es, hu, pt).
 - **Tests**: headless unit/contract suite plus a synthetic DICOM test-data
   generator.
+- **Sample data**: [`samples/`](samples/README.md) — six real, de-identified
+  chest CT slices (LIDC-IDRI, CC BY 3.0) with a generated DICOMDIR, for
+  demos and manual testing.
 
 ## Building
 
@@ -164,8 +171,10 @@ metadata extraction and dcmimgle rendering (window/level, inversion), and —
 when the DCMTK tools are installed — C-ECHO/C-STORE against a spawned
 `storescp`. `generate_testdata.py` (needs `python3-pydicom`, `numpy` and the
 DCMTK CLI tools) writes uncompressed/RLE/JPEG series, a multiframe image and
-a DICOMDIR plus a manifest. A manual parity checklist for everything
-automation cannot cover lives in [docs/smoke-checklist.md](docs/smoke-checklist.md).
+a DICOMDIR plus a manifest. For manual checks with real patient-derived
+data, open [`samples/DICOMDIR`](samples/README.md) (six chest CT slices,
+CC BY 3.0). A manual parity checklist for everything automation cannot
+cover lives in [docs/smoke-checklist.md](docs/smoke-checklist.md).
 
 ## Architecture
 

@@ -539,6 +539,13 @@ std::vector<std::shared_ptr<Study>> Pool::loadDicomDir(const std::string& path,
             pending.emplace_back();
             PendingStudy& pendingStudy = pending.back();
             internal::fillStudyFromDataset(studyRecord, pendingStudy.meta);
+            // Patient identification lives on the PATIENT record; the STUDY
+            // record only carries study-level tags (readString leaves values
+            // untouched when a tag is absent, so this only fills in).
+            readString(patientRecord, DCM_PatientName, pendingStudy.meta.patientName);
+            readString(patientRecord, DCM_PatientID, pendingStudy.meta.patientId);
+            readString(patientRecord, DCM_PatientSex, pendingStudy.meta.patientSex);
+            readString(patientRecord, DCM_PatientBirthDate, pendingStudy.meta.patientBirthDate);
             pendingStudy.meta.sourcePath = path;
 
             DcmDirectoryRecord* seriesRecord = studyRecord->nextSub(nullptr);
