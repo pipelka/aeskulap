@@ -39,13 +39,18 @@ constexpr int kResponseApply = 1;
 /// gtk_dialog_run(), and gtkmm 4.8's Gtk::Dialog accordingly has no run();
 /// this nested-main-loop wrapper is the standard replacement.
 ///
-/// A window-manager close must be handled explicitly: GTK4's default
-/// close-request handling ends in gtk_window_destroy(), which would leave
-/// the C++ wrapper dangling. The guard below hides the dialog, reports
-/// DELETE_EVENT and stops GTK from destroying it.
+/// A window-manager close must end the nested loop, but the window itself
+/// has to be torn down the GTK way: returning true from close-request and
+/// hiding the dialog leaves an unmapped-but-alive window, which window
+/// managers finish off behind GTK's back (XDestroyWindow on a live surface
+/// aborts inside _gdk_surface_destroy_hierarchy on GTK 4.8/X11). So report
+/// DELETE_EVENT, stop the loop and let GTK's default close handling dispose
+/// the widget; the C++ wrapper only holds a reference, so its destructor
+/// afterwards is a no-op (GObject dispose runs once).
 int run_dialog_modal(Gtk::Dialog& dialog)
 {
     int response = Gtk::ResponseType::DELETE_EVENT;
+    bool wm_closed = false;
     auto loop = Glib::MainLoop::create(false);
     auto connection = dialog.signal_response().connect(
         [&response, loop](int r) {
@@ -53,17 +58,19 @@ int run_dialog_modal(Gtk::Dialog& dialog)
             loop->quit();
         });
     auto close_connection = dialog.signal_close_request().connect(
-        [&response, loop]() -> bool {
+        [&response, &wm_closed, loop]() -> bool {
             response = Gtk::ResponseType::DELETE_EVENT;
+            wm_closed = true;
             loop->quit();
-            return true;  // handled: do not destroy
+            return false;  // not handled: let GTK dispose the window
         },
         false);
     dialog.show();
     loop->run();
     connection.disconnect();
     close_connection.disconnect();
-    dialog.hide();
+    if (!wm_closed)
+        dialog.hide();  // button path: the window is still alive
     return response;
 }
 
@@ -149,21 +156,25 @@ void show_about_dialog(Gtk::Window& parent)
         "OpenCode coding agent (radiance/coding) - 0.3.0 rewrite implementation",
     });
     // GtkAboutDialog is a plain Window (no response ids), so block on a
-    // nested main loop. close-request must be handled explicitly: an
-    // unhandled request destroys the window (and with it the stack-local
-    // C++ wrapper's GObject).
+    // nested main loop. Like run_dialog_modal(): on a WM close, stop the
+    // loop and let GTK's default handling dispose the window (returning
+    // true and hiding instead triggers a WM-driven XDestroyWindow on a
+    // live surface, aborting inside GDK on GTK 4.8/X11).
     dialog.set_modal(true);
     auto loop = Glib::MainLoop::create(false);
+    auto wm_closed = false;
     auto close_connection = dialog.signal_close_request().connect(
-        [loop]() -> bool {
+        [&loop, &wm_closed]() -> bool {
+            wm_closed = true;
             loop->quit();
-            return true;  // handled: do not destroy
+            return false;  // not handled: let GTK dispose the window
         },
         false);
     dialog.show();
     loop->run();
     close_connection.disconnect();
-    dialog.hide();
+    if (!wm_closed)
+        dialog.hide();
 }
 
 std::vector<std::string> choose_dicom_files(Gtk::Window& parent,
