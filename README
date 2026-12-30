@@ -32,6 +32,7 @@ Version 0.3.0 is a ground-up rewrite of the original ~2006 codebase:
 - dcmimgle-based rendering to cairo, window/level + invert, multiframe,
   value picker, 3D cursor, walk-through browsing, N×M tiler
 - unit tests + a synthetic DICOM test-data generator (tests/)
+- developed with AI assistance (OpenCode coding agent, model radiance/coding)
 
 The original 2006 implementation is preserved in the git history
 (branch `master`); see docs/rewrite-plan.md for the rewrite plan.

@@ -1,2 +1,4 @@
 Alexander Pipelka	base implementation
 Gianluca Ghelli		Win32 Registry support, DICOMDIR support
+OpenCode coding agent (radiance/coding)	AI-assisted rewrite (0.3.0): module implementations,
+			Meson build, GResource UI, debian packaging, tests

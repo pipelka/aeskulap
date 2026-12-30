@@ -141,7 +141,13 @@ void show_about_dialog(Gtk::Window& parent)
     dialog.set_website("https://github.com/pipelka/aeskulap");
     dialog.set_website_label("github.com/pipelka/aeskulap");
     dialog.set_license_type(Gtk::License::GPL_2_0);
-    dialog.set_authors({"Alexander Pipelka"});
+    // GtkAboutDialog in GTK4 has no separate contributors field (the
+    // property was dropped from the C API); the authors list is what the
+    // Credits tab shows, so the AI-assisted rewrite is credited there.
+    dialog.set_authors({
+        "Alexander Pipelka",
+        "OpenCode coding agent (radiance/coding) - 0.3.0 rewrite implementation",
+    });
     // GtkAboutDialog is a plain Window (no response ids), so block on a
     // nested main loop. close-request must be handled explicitly: an
     // unhandled request destroys the window (and with it the stack-local
