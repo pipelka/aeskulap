@@ -325,12 +325,17 @@ void MainWindow::connect_signals()
     }
 
     // Pool changes may originate from worker threads (Pool::loadFile runs
-    // the loaders synchronously), so always marshal the refresh.
+    // the loaders synchronously on the caller's thread). The dispatcher is
+    // created here (main thread) and only emit()ted from the handler --
+    // marshalling via make_dispatcher() inside the handler would touch
+    // main-thread state (m_active_dispatchers) off-thread.
+    m_pool_dispatcher = std::make_shared<Glib::Dispatcher>();
+    m_pool_dispatcher->connect([this]() {
+        if (!m_showing_query_results)
+            refresh_local_list();
+    });
     m_pool_changed_connection = Aeskulap::Pool::instance().studiesChanged.connect([this]() {
-        make_dispatcher([this]() {
-            if (!m_showing_query_results)
-                refresh_local_list();
-        });
+        m_pool_dispatcher->emit();
     });
 
     // Settings mutations happen on the main thread (dialogs), so a direct
@@ -995,7 +1000,8 @@ void MainWindow::on_remove_study()
     if (!row || row->is_query || !row->study)
         return;
 
-    const auto& studies = Aeskulap::Pool::instance().studies();
+    // Snapshot: the Pool may mutate concurrently from loader threads.
+    const auto studies = Aeskulap::Pool::instance().studies();
     for (std::size_t i = 0; i < studies.size(); ++i) {
         if (studies[i] == row->study) {
             Aeskulap::Pool::instance().removeStudy(i);
@@ -1085,6 +1091,32 @@ void MainWindow::on_layout_action(const Glib::ustring& name)
 // Async loading
 // ---------------------------------------------------------------------------
 
+MainWindow::~MainWindow()
+{
+    // No loader thread may outlive the window (and with it the Pool state
+    // and the dispatchers it emits on); join whatever is still running.
+    // Loads only touch the Pool and emit dispatchers -- they never wait on
+    // the main loop -- so joining here cannot deadlock.
+    for (auto& handle : m_load_threads) {
+        if (handle.thread.joinable())
+            handle.thread.join();
+    }
+    m_load_threads.clear();
+}
+
+void MainWindow::reap_load_threads()
+{
+    for (auto it = m_load_threads.begin(); it != m_load_threads.end();) {
+        if (it->done->load()) {
+            if (it->thread.joinable())
+                it->thread.join();
+            it = m_load_threads.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 void MainWindow::load_paths_async(std::vector<std::string> paths, bool dicomdir)
 {
     set_busy(true);
@@ -1133,43 +1165,50 @@ void MainWindow::load_paths_async(std::vector<std::string> paths, bool dicomdir)
         }
     });
 
-    std::thread([paths, payload, dispatcher, dicomdir]() {
-        auto& pool = Aeskulap::Pool::instance();
-        auto report = [payload, dispatcher](int done, int total,
-                                            const std::string& message) {
-            std::lock_guard<std::mutex> lock(payload->mutex);
-            payload->done = done;
-            payload->total = total;
-            payload->message = message;
-            dispatcher->emit();
-        };
+    // Tracked (not detached) so ~MainWindow can join it: a loader thread
+    // must not outlive the window or run against a destroyed Pool/UI.
+    reap_load_threads();
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    m_load_threads.push_back(LoadHandle{
+        std::thread([paths, payload, dispatcher, dicomdir, done]() {
+            auto& pool = Aeskulap::Pool::instance();
+            auto report = [payload, dispatcher](int doneCount, int total,
+                                                const std::string& message) {
+                std::lock_guard<std::mutex> lock(payload->mutex);
+                payload->done = doneCount;
+                payload->total = total;
+                payload->message = message;
+                dispatcher->emit();
+            };
 
-        for (const auto& path : paths) {
-            if (dicomdir) {
-                std::string error;
-                auto studies = pool.loadDicomDir(path, &error, report);
-                if (!studies.empty())
-                    payload->last_study = studies.back();
-                if (!error.empty()) {
-                    std::lock_guard<std::mutex> lock(payload->mutex);
-                    payload->errors.push_back(error);
-                }
-            } else {
-                auto study = pool.loadFile(path, report);
-                if (!study) {
-                    std::lock_guard<std::mutex> lock(payload->mutex);
-                    payload->errors.push_back(path);
+            for (const auto& path : paths) {
+                if (dicomdir) {
+                    std::string error;
+                    auto studies = pool.loadDicomDir(path, &error, report);
+                    if (!studies.empty())
+                        payload->last_study = studies.back();
+                    if (!error.empty()) {
+                        std::lock_guard<std::mutex> lock(payload->mutex);
+                        payload->errors.push_back(error);
+                    }
                 } else {
-                    payload->last_study = study;
+                    auto study = pool.loadFile(path, report);
+                    if (!study) {
+                        std::lock_guard<std::mutex> lock(payload->mutex);
+                        payload->errors.push_back(path);
+                    } else {
+                        payload->last_study = study;
+                    }
                 }
+                std::lock_guard<std::mutex> lock(payload->mutex);
+                ++payload->done;
             }
-            std::lock_guard<std::mutex> lock(payload->mutex);
-            ++payload->done;
-        }
 
-        payload->finished = true;
-        dispatcher->emit();
-    }).detach();
+            payload->finished = true;
+            dispatcher->emit();
+            done->store(true);
+        }),
+        done});
 }
 
 // ---------------------------------------------------------------------------

@@ -28,6 +28,8 @@ class Study;  // defined in pool.hh
 
 /// C-FIND query parameters (study level). Empty string = wildcard.
 /// Mirrors the old StudyManager query form fields.
+/// NB: Server::relational (the old relational-query mode) is not
+/// implemented; queries always use standard DICOM matching.
 struct QueryParameters {
     std::string patientName;
     std::string patientId;
@@ -77,12 +79,19 @@ public:
     /// times from the worker thread; `callback` fires exactly once on
     /// completion with the assembled study (NOT yet added to the Pool — the
     /// caller decides) or nullptr + error.
+    /// NB: fetch() calls are serialized internally — a second call's worker
+    /// waits for the first to finish, because all receptions share the one
+    /// local C-MOVE collector.
     void fetch(const Server& server, const QueryResult& study,
                Progress progress,
                std::function<void(std::shared_ptr<Study> study, std::string error)> callback);
 
     /// Push a local study to a server via C-STORE. `callback` fires exactly
     /// once from a worker thread; empty error string = success.
+    /// NB: C-STORE is not atomic — on failure some instances may already
+    /// have been stored. In-memory instances are sent as a deep copy, so a
+    /// study that is still being viewed stays renderable and unmodified
+    /// during the push.
     void store(const Server& server, const Study& study,
                Progress progress,
                std::function<void(std::string error)> callback);

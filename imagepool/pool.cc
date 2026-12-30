@@ -34,10 +34,13 @@
 #include <dcmtk/ofstd/ofstring.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <filesystem>
+#include <list>
 #include <map>
 #include <mutex>
+#include <shared_mutex>
 #include <tuple>
 #include <utility>
 
@@ -86,6 +89,19 @@ void registryErase(const Instance* instance)
 }
 
 // ---------------------------------------------------------------------------
+// Codec-registration gate.
+//
+// Pool::init() registers the DCMTK codecs, Pool::close() unregisters them.
+// A DicomImage must neither be constructed nor used to decode while the
+// codecs it needs are gone, so render() takes g_renderMutex shared and
+// bails out once g_codecsRegistered is false; close() takes it exclusively,
+// which drains in-flight renders before the codec cleanup runs.
+// ---------------------------------------------------------------------------
+
+std::atomic<bool> g_codecsRegistered{false};
+std::shared_mutex g_renderMutex;
+
+// ---------------------------------------------------------------------------
 // Metadata extraction helpers
 // ---------------------------------------------------------------------------
 
@@ -131,6 +147,7 @@ void extractInstanceInfo(DcmFileFormat* fileFormat, InstanceInfo& info, E_Transf
     readString(ds, DCM_Modality, info.modality);
     readString(ds, DCM_SeriesDescription, info.seriesDescription);
     readInt(ds, DCM_SeriesNumber, info.seriesNumber);
+    readInt(ds, DCM_InstanceNumber, info.instanceNumber);
 
     Uint16 value16 = 0;
     if (ds->findAndGetUint16(DCM_Rows, value16).good()) {
@@ -190,7 +207,12 @@ void fillStudyFromDataset(DcmItem* item, Study& study)
     readString(item, DCM_StudyDescription, study.studyDescription);
     readString(item, DCM_AccessionNumber, study.accessionNumber);
     readString(item, DCM_ReferringPhysicianName, study.referringPhysicianName);
-    readString(item, DCM_ModalitiesInStudy, study.modalitiesInStudy);
+    // Multi-valued tag: keep every modality, joined (DCOM style);
+    // findAndGetOFString() would silently truncate to the first value.
+    OFString modalities;
+    if (item->findAndGetOFStringArray(DCM_ModalitiesInStudy, modalities).good()) {
+        study.modalitiesInStudy = ofToString(modalities);
+    }
 }
 
 }  // namespace internal
@@ -234,10 +256,55 @@ struct Instance::Impl {
     double defaultWidth = 0;
     bool defaultsComputed = false;
 
-    // Rendered-plane cache, keyed by (center, width, invert, frame).
+    // Rendered-plane cache: LRU list + index, keyed by (center, width,
+    // invert, frame). Bounded by entry count *and* total bytes, so W/L
+    // dragging or multiframe playback cannot grow it without limit; the
+    // oldest planes are evicted first.
     using CacheKey = std::tuple<double, double, bool, int>;
-    std::map<CacheKey, PixelBuffer> cache;
-    static constexpr std::size_t cacheLimit = 32;
+    struct CacheEntry {
+        CacheKey key;
+        PixelBuffer buffer;
+    };
+    std::list<CacheEntry> cacheLru;  // front = most recently used
+    std::map<CacheKey, std::list<CacheEntry>::iterator> cacheIndex;
+    std::size_t cacheBytes = 0;
+    static constexpr std::size_t cacheLimit = 16;
+    static constexpr std::size_t cacheByteLimit = 64ull * 1024 * 1024;
+
+    /// Look up `key`, promoting it to MRU. Returns nullptr when absent.
+    PixelBuffer* cacheFind(const CacheKey& key)
+    {
+        const auto it = cacheIndex.find(key);
+        if (it == cacheIndex.end())
+            return nullptr;
+        cacheLru.splice(cacheLru.begin(), cacheLru, it->second);
+        return &(*it->second).buffer;
+    }
+
+    /// Store `buffer` under `key` as MRU, evicting LRU entries until both
+    /// bounds hold. Returns the stored buffer (a single buffer larger than
+    /// the byte budget is kept rather than evicting the cache empty).
+    PixelBuffer* cachePut(const CacheKey& key, PixelBuffer buffer)
+    {
+        const auto existing = cacheIndex.find(key);
+        if (existing != cacheIndex.end()) {
+            // Defensive replacement path (render() checks the cache first,
+            // so this cannot normally happen).
+            cacheBytes -= existing->second->buffer.data.size();
+            cacheLru.erase(existing->second);
+            cacheIndex.erase(existing);
+        }
+        cacheLru.emplace_front(CacheEntry{key, std::move(buffer)});
+        cacheIndex[key] = cacheLru.begin();
+        cacheBytes += cacheLru.front().buffer.data.size();
+        while (cacheLru.size() > cacheLimit ||
+               (cacheBytes > cacheByteLimit && cacheLru.size() > 1)) {
+            cacheBytes -= cacheLru.back().buffer.data.size();
+            cacheIndex.erase(cacheLru.back().key);
+            cacheLru.pop_back();
+        }
+        return &cacheLru.front().buffer;
+    }
 };
 
 Instance::Instance()
@@ -302,13 +369,19 @@ const std::string& Instance::path() const
 
 PixelBuffer Instance::render(const WindowLevel& windowLevel, int frame) const
 {
+    // Codec registration is a precondition for decoding (Pool::init/close):
+    // the shared lock is drained by close() before it unregisters the
+    // codecs, and the flag turns post-close calls into empty buffers.
+    if (!g_codecsRegistered.load(std::memory_order_acquire))
+        return {};
+    const std::shared_lock<std::shared_mutex> renderLock(g_renderMutex);
+
     Impl& impl = *d;
     std::lock_guard<std::mutex> lock(impl.mutex);
 
     const Impl::CacheKey key{windowLevel.center, windowLevel.width, windowLevel.invert, frame};
-    const auto cached = impl.cache.find(key);
-    if (cached != impl.cache.end()) {
-        return cached->second;
+    if (PixelBuffer* cached = impl.cacheFind(key)) {
+        return *cached;
     }
 
     // Lazy renderer creation.
@@ -387,12 +460,9 @@ PixelBuffer Instance::render(const WindowLevel& windowLevel, int frame) const
         }
     }
 
-    // Naive cache bound: W/L dragging creates many keys; drop all when full.
-    if (impl.cache.size() >= Impl::cacheLimit) {
-        impl.cache.clear();
-    }
-    impl.cache.emplace(key, buffer);
-    return buffer;
+    // Move the freshly rendered plane into the LRU cache and hand back a
+    // copy (the public API returns PixelBuffer by value).
+    return *impl.cachePut(key, std::move(buffer));
 }
 
 // ---------------------------------------------------------------------------
@@ -400,6 +470,10 @@ PixelBuffer Instance::render(const WindowLevel& windowLevel, int frame) const
 // ---------------------------------------------------------------------------
 
 struct Pool::Impl {
+    /// Guards `studies`: the pool is shared between loader worker threads
+    /// and the UI thread. studiesChanged is emitted *outside* this lock so
+    /// handlers may call back into Pool without deadlocking.
+    std::mutex mutex;
     std::vector<std::shared_ptr<Study>> studies;
     bool initialized = false;
 };
@@ -440,6 +514,8 @@ void Pool::init()
     // but no dcmtkcharls headers, so there is nothing to compile against.
     // JPEG2000 datasets will fail to decode until that is resolved.
 
+    // Open the render gate only once every codec above is registered.
+    g_codecsRegistered.store(true, std::memory_order_release);
     d->initialized = true;
 }
 
@@ -448,12 +524,18 @@ void Pool::close()
     if (!d->initialized) {
         return;
     }
+    // Drain in-flight renders (exclusive lock), close the gate *before*
+    // unregistering, so no DicomImage can decode while codecs go away and
+    // no later render() touches them.
+    const std::unique_lock<std::shared_mutex> renderLock(g_renderMutex);
+    g_codecsRegistered.store(false, std::memory_order_release);
     DcmRLEDecoderRegistration::cleanup();
     DcmRLEEncoderRegistration::cleanup();
     DJLSDecoderRegistration::cleanup();
     DJLSEncoderRegistration::cleanup();
     DJDecoderRegistration::cleanup();
     DJEncoderRegistration::cleanup();
+    OFStandard::shutdownNetwork();
     d->initialized = false;
 }
 
@@ -619,6 +701,13 @@ std::vector<std::shared_ptr<Study>> Pool::loadDicomDir(const std::string& path,
                 }
             }
             if (!series.instances.empty()) {
+                // Deterministic display order: media order (and C-MOVE
+                // arrival order) is not guaranteed to follow InstanceNumber.
+                std::stable_sort(series.instances.begin(), series.instances.end(),
+                                 [](const std::shared_ptr<Instance>& a,
+                                    const std::shared_ptr<Instance>& b) {
+                                     return a->info().instanceNumber < b->info().instanceNumber;
+                                 });
                 study->series.push_back(std::move(series));
             }
         }
@@ -639,26 +728,41 @@ void Pool::addStudy(std::shared_ptr<Study> study)
     if (study == nullptr) {
         return;
     }
-    d->studies.push_back(std::move(study));
+    {
+        std::lock_guard<std::mutex> lock(d->mutex);
+        d->studies.push_back(std::move(study));
+    }
+    // Emitted outside the lock: handlers may call back into Pool.
     studiesChanged.emit();
 }
 
-const std::vector<std::shared_ptr<Study>>& Pool::studies() const
+std::vector<std::shared_ptr<Study>> Pool::studies() const
 {
+    std::lock_guard<std::mutex> lock(d->mutex);
     return d->studies;
 }
 
 void Pool::removeStudy(std::size_t index)
 {
-    if (index < d->studies.size()) {
-        d->studies.erase(d->studies.begin() + static_cast<long>(index));
+    bool removed = false;
+    {
+        std::lock_guard<std::mutex> lock(d->mutex);
+        if (index < d->studies.size()) {
+            d->studies.erase(d->studies.begin() + static_cast<long>(index));
+            removed = true;
+        }
+    }
+    if (removed) {
         studiesChanged.emit();
     }
 }
 
 void Pool::clear()
 {
-    d->studies.clear();
+    {
+        std::lock_guard<std::mutex> lock(d->mutex);
+        d->studies.clear();
+    }
     studiesChanged.emit();
 }
 

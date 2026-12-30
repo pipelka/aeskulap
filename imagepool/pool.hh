@@ -4,7 +4,11 @@
 // Frozen interface (Phase 0). The public API is deliberately DCMTK-free:
 // metadata is exposed as plain strings/POD types and pixels as PixelBuffer.
 // DCMTK state (DcmFileFormat, dcmimgle renderers) lives behind PIMPL in the
-// implementation; module-internal headers may use DCMTK types freely.
+// implementation; module-internal headers may use DCMTK types freely. The
+// single exception is Instance::loadFromDataset(), which takes a
+// DcmFileFormat* so Network can hand over received datasets; the type is
+// only forward-declared here, so this header stays includable without
+// DCMTK (callers that construct a DcmFileFormat need the DCMTK headers).
 //
 // Replaces the old ImagePool namespace + PoolStudy/PoolSeries/PoolInstance
 // (imagepool/*.h) with equivalent functionality.
@@ -52,6 +56,7 @@ struct InstanceInfo {
     std::string modality;
     std::string seriesDescription;
     int seriesNumber = 0;
+    int instanceNumber = 0;   ///< From the dataset; 0 = not present (sort key)
     int rows = 0;
     int columns = 0;
     int frames = 1;          ///< Number of frames; > 1 for multiframe images
@@ -84,7 +89,9 @@ public:
 
     /// Render one frame (0-based) to an 8-bit PixelBuffer, applying the
     /// given window/level via DCMTK dcmimgle. Returns an empty buffer on
-    /// failure. Implementations should cache results per (window/level, frame).
+    /// failure -- including after Pool::close() has unregistered the codecs.
+    /// Results are cached per (window/level, frame) with an LRU bound on
+    /// entry count and total bytes.
     PixelBuffer render(const WindowLevel& windowLevel, int frame = 0) const;
 
     Instance(const Instance&) = delete;
@@ -144,6 +151,14 @@ public:
 };
 
 /// The study pool plus loading entry points (old ImagePool namespace).
+///
+/// Thread safety: every method may be called from any thread (the study
+/// list is mutex-protected, and studies() hands out a snapshot copy).
+/// studiesChanged is emitted on the thread that made the change, so signal
+/// handlers that touch UI state must marshal to the main thread themselves
+/// (e.g. via Glib::Dispatcher). init()/close() are start-up/shut-down
+/// operations: call them once each, from one thread, with no loading or
+/// rendering in flight.
 class Pool {
 public:
     static Pool& instance();
@@ -152,7 +167,10 @@ public:
     /// DICOM environment. Call once at startup before any loading.
     void init();
 
-    /// Release codecs. Call at shutdown.
+    /// Release codecs and the DICOM network layer. Call at shutdown: it
+    /// blocks until any in-flight renders have finished, and later
+    /// Instance::render() calls return an empty buffer instead of touching
+    /// unregistered codecs.
     void close();
 
     /// Progress reporting during loading: (done, total, message).
@@ -172,7 +190,10 @@ public:
     /// Register an externally loaded study (e.g. assembled by Network::fetch).
     void addStudy(std::shared_ptr<Study> study);
 
-    const std::vector<std::shared_ptr<Study>>& studies() const;
+    /// Snapshot of the study list. Returning a copy (rather than a
+    /// reference into the pool) keeps callers safe across concurrent
+    /// Pool mutations from loader threads.
+    std::vector<std::shared_ptr<Study>> studies() const;
 
     void removeStudy(std::size_t index);
 

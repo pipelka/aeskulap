@@ -35,6 +35,7 @@
 #include <dcmtk/ofstd/ofstd.h>
 #include <dcmtk/ofstd/ofstring.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -133,7 +134,12 @@ protected:
             const unsigned int completed = response->m_numberOfCompletedSubops;
             const unsigned int total =
                 completed + response->m_numberOfRemainingSubops;
-            progress_(static_cast<int>(completed), static_cast<int>(total), std::string());
+            // The final SUCCESS response carries no sub-operation counts;
+            // skipping it avoids a bogus progress(0, 0) right before the
+            // completion callback.
+            if (total > 0) {
+                progress_(static_cast<int>(completed), static_cast<int>(total), std::string());
+            }
         }
         return DcmSCU::handleMOVEResponse(presID, response, waitForNextResponse);
     }
@@ -339,8 +345,11 @@ QueryResult mapQueryResponse(const QRResponse* response, const Server& server)
     if (dataset->findAndGetOFString(DCM_AccessionNumber, value).good()) {
         result.accessionNumber = ofToString(value);
     }
-    if (dataset->findAndGetOFString(DCM_ModalitiesInStudy, value).good()) {
-        result.modalitiesInStudy = ofToString(value);
+    // Multi-valued tag: keep every modality, joined;
+    // findAndGetOFString() would silently truncate to the first value.
+    OFString modalities;
+    if (dataset->findAndGetOFStringArray(DCM_ModalitiesInStudy, modalities).good()) {
+        result.modalitiesInStudy = ofToString(modalities);
     }
     if (dataset->findAndGetOFString(DCM_NumberOfStudyRelatedInstances, value).good()) {
         result.numberOfInstances = static_cast<int>(strtol(value.c_str(), nullptr, 10));
@@ -364,6 +373,12 @@ struct Network::Impl {
 
     /// Datasets received via C-MOVE sub-operations.
     ReceivedStudy collector;
+
+    /// Serializes fetch() calls: every reception funnels into the single
+    /// `collector` above, so overlapping fetches would interleave (and
+    /// lose/mix) their datasets. A second fetch's worker waits here until
+    /// the first one has finished taking its datasets.
+    std::mutex fetchMutex;
 
     struct WorkerHandle {
         std::thread thread;
@@ -564,7 +579,15 @@ void Network::find(const Server& server, const QueryParameters& query,
     // connection without a DICOM PDU upsets some SCPs (observed with DCMTK's
     // dcmqrscp); the worker's real association attempt is the only thing
     // that touches the network.
-    const auto done = d->spawn([this, server, query, callback] {
+    // Completion flag for the brief wait below: the worker signals it after
+    // the callback has fired, so find() can sleep on it instead of polling.
+    struct Completion {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool done = false;
+    };
+    auto completion = std::make_shared<Completion>();
+    d->spawn([this, server, query, callback, completion] {
         std::vector<QueryResult> results;
         std::string error;
 
@@ -615,12 +638,20 @@ void Network::find(const Server& server, const QueryParameters& query,
         scu.releaseAssociation();
         scu.freeNetwork();
         callback(std::move(results), std::move(error));
+        {
+            std::lock_guard<std::mutex> lock(completion->mutex);
+            completion->done = true;
+        }
+        completion->cv.notify_all();
     });
     // Wait briefly so that an instant failure (dead server) has already
-    // invoked the callback when we return; see the comment above. Localhost
-    // connection-refused completes in ~1ms, so 250ms is a generous margin.
-    for (int i = 0; i < 250 && !done->load(); ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    // invoked the callback when we return; see the comment above. The
+    // worker signals completion, so this does not poll: a localhost
+    // connection-refused completes in ~1ms, 250ms is a generous margin.
+    {
+        std::unique_lock<std::mutex> lock(completion->mutex);
+        completion->cv.wait_for(lock, std::chrono::milliseconds(250),
+                                [&completion] { return completion->done; });
     }
 }
 
@@ -633,6 +664,10 @@ void Network::fetch(const Server& server, const QueryResult& study,
     }
     d->spawn([this, server, studyResult = study, progress = std::move(progress),
            callback] {
+        // Serialize against other fetches: the local listener funnels every
+        // C-MOVE reception into the single d->collector.
+        const std::lock_guard<std::mutex> fetchLock(d->fetchMutex);
+
         // The server pushes the instances to OUR local AE title/port: make
         // sure the C-MOVE reception listener is up and has bound the port.
         if (!listenerRunning()) {
@@ -747,6 +782,15 @@ void Network::fetch(const Server& server, const QueryResult& study,
             callback(nullptr, "C-MOVE completed but no instances were received");
             return;
         }
+        // Deterministic display order: C-MOVE arrival order is not
+        // guaranteed to follow InstanceNumber.
+        for (auto& series : assembled->series) {
+            std::stable_sort(series.instances.begin(), series.instances.end(),
+                             [](const std::shared_ptr<Instance>& a,
+                                const std::shared_ptr<Instance>& b) {
+                                 return a->info().instanceNumber < b->info().instanceNumber;
+                             });
+        }
         callback(assembled, std::string());
     });
 }
@@ -828,11 +872,18 @@ void Network::store(const Server& server, const Study& study,
                     storeCondition = scu.sendSTORERequest(
                         presID, OFFilename(instance->path()), nullptr, responseStatus);
                 } else if (fileFormat != nullptr) {
-                    // Network-fetched: send the in-memory dataset. NB: with
-                    // conversion enabled DcmSCU may transcode this dataset
-                    // in place if the negotiated syntax differs.
+                    // Network-fetched: send a deep copy of the in-memory
+                    // dataset. With conversion enabled, DcmSCU transcodes
+                    // the dataset it is handed *in place*
+                    // (chooseRepresentation), so giving it the instance's
+                    // own dataset would race with concurrent renders and
+                    // permanently re-encode the cached instance. The copy
+                    // preserves the recorded transfer syntax, so DcmSCU's
+                    // conversion decisions are identical.
+                    auto* datasetCopy = new DcmDataset(*fileFormat->getDataset());
                     storeCondition = scu.sendSTORERequest(
-                        presID, OFFilename(), fileFormat->getDataset(), responseStatus);
+                        presID, OFFilename(), datasetCopy, responseStatus);
+                    delete datasetCopy;
                 } else {
                     error = "Instance " + info.sopInstanceUid + " has no backing data";
                     break;

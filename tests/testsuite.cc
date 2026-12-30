@@ -5,8 +5,9 @@
 // Covers the frozen module interfaces: Settings (defaults, first-run preset
 // seeding, persistence round-trip, tolerant parsing), Pool (metadata
 // extraction, dcmimgle rendering incl. window/level + invert) and Network
-// (dead-server failure paths; C-ECHO/C-STORE against a spawned storescp
-// when the DCMTK tools are installed -- skipped otherwise).
+// (dead-server failure paths; C-ECHO, disk- and memory-backed C-STORE and
+// the C-MOVE listener lifecycle against a spawned storescp when the DCMTK
+// tools are installed -- skipped otherwise).
 
 #include <chrono>
 #include <condition_variable>
@@ -326,6 +327,20 @@ static void test_pool_render_and_tags()
     cleanup_dir(dir);
 }
 
+/// Number of non-dotfiles in a directory (0 when it cannot be opened).
+static int count_dir_files(const std::string& dir)
+{
+    int count = 0;
+    if (DIR* d = opendir(dir.c_str())) {
+        while (struct dirent* e = readdir(d)) {
+            if (e->d_name[0] != '.')
+                ++count;
+        }
+        closedir(d);
+    }
+    return count;
+}
+
 /// Optional integration test: C-ECHO + C-STORE against a spawned storescp.
 /// Skipped (passing) when the DCMTK tools are not installed.
 static void test_network_storescp()
@@ -449,6 +464,61 @@ static void test_network_storescp()
                     usleep(100 * 1000);
             }
             CHECK(gotFile);
+
+            // Second store: an in-memory (network-fetched style) instance.
+            // Covers the Instance->DcmFileFormat registry lookup and the
+            // deep-copy send path (Network::store must not hand DcmSCU the
+            // instance's own dataset).
+            const int filesBefore = count_dir_files(outDir);
+            auto* memFileFormat = new DcmFileFormat();
+            if (memFileFormat->loadFile((std::string(fileDir) + "/store_test.dcm").c_str())
+                    .good()) {
+                // Distinct SOP Instance UID so storescp writes a new file.
+                memFileFormat->getDataset()->putAndInsertString(
+                    DCM_SOPInstanceUID, "1.2.826.0.1.3680043.8.498.1234567890.43");
+                auto instance = Aeskulap::Instance::loadFromDataset(memFileFormat);
+                CHECK(instance != nullptr);
+                if (instance == nullptr) {
+                    delete memFileFormat;  // ownership not transferred
+                }
+                if (instance != nullptr) {
+                    auto memStudy = std::make_shared<Aeskulap::Study>();
+                    Aeskulap::Series series;
+                    series.uid = "1.2.826.0.1.3680043.8.498.5555555555.43";
+                    series.modality = "CT";
+                    series.instances.push_back(instance);
+                    memStudy->series.push_back(std::move(series));
+
+                    std::mutex mutex2;
+                    std::condition_variable cv2;
+                    bool done2 = false;
+                    std::string error2;
+                    net.store(server, *memStudy, {}, [&](std::string e) {
+                        {
+                            std::lock_guard<std::mutex> lock(mutex2);
+                            error2 = std::move(e);
+                            done2 = true;
+                        }
+                        cv2.notify_all();
+                    });
+                    {
+                        std::unique_lock<std::mutex> lock(mutex2);
+                        cv2.wait_for(lock, std::chrono::seconds(30), [&] { return done2; });
+                    }
+                    CHECK(done2);
+                    CHECK(error2.empty());
+
+                    bool gotSecond = false;
+                    for (int i = 0; i < 20 && !gotSecond; ++i) {
+                        gotSecond = count_dir_files(outDir) > filesBefore;
+                        if (!gotSecond)
+                            usleep(100 * 1000);
+                    }
+                    CHECK(gotSecond);
+                }
+            } else {
+                delete memFileFormat;
+            }
         }
 
         if (fileDir != nullptr) {
@@ -463,6 +533,46 @@ static void test_network_storescp()
         waitpid(child, &status, 0);
     }
     cleanup_dir(outDir);
+}
+
+/// C-MOVE reception listener lifecycle: binds the configured local port and
+/// stops cleanly. Uses an ephemeral port so it cannot clash with a real AE.
+static void test_network_listener()
+{
+    // Ephemeral loopback port: bind 0, read it back, release.
+    int port = 0;
+    int probe = socket(AF_INET, SOCK_STREAM, 0);
+    if (probe >= 0) {
+        sockaddr_in addr {};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        addr.sin_port = 0;
+        if (bind(probe, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
+            socklen_t len = sizeof(addr);
+            if (getsockname(probe, reinterpret_cast<sockaddr*>(&addr), &len) == 0)
+                port = ntohs(addr.sin_port);
+        }
+        close(probe);
+    }
+    CHECK(port != 0);
+    if (port == 0)
+        return;
+
+    auto& settings = Aeskulap::Settings::instance();
+    settings.setLocalPort(static_cast<unsigned int>(port));
+
+    auto& net = Aeskulap::Network::instance();
+    CHECK(!net.listenerRunning());
+    net.startListener();
+    CHECK(net.listenerRunning());
+    // Give the listener thread time to bind (a failed bind clears the flag
+    // from within runListener()); an ephemeral port must bind successfully.
+    usleep(300 * 1000);
+    CHECK(net.listenerRunning());
+    net.stopListener();
+    CHECK(!net.listenerRunning());
+    net.stopListener();  // idempotent
+    CHECK(!net.listenerRunning());
 }
 
 int main()
@@ -482,6 +592,7 @@ int main()
     test_settings_roundtrip();
     test_pool_render_and_tags();
     test_network_storescp();
+    test_network_listener();
 
     if (cfgDir != nullptr) {
         cleanup_dir(std::string(cfgDir) + "/aeskulap");

@@ -6,9 +6,11 @@
 #pragma once
 
 #include <cstddef>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <giomm/actionmap.h>
@@ -38,6 +40,9 @@
 class MainWindow : public Gtk::ApplicationWindow {
 public:
     explicit MainWindow(const Glib::RefPtr<Gtk::Application>& application);
+    /// Joins any still-running file loader threads, so no worker can touch
+    /// the Pool/dispatchers after the window (and its state) is gone.
+    ~MainWindow() override;
 
     /// Open the given paths as DICOM files (or DICOMDIRs, decided per
     /// path by name), e.g. from the command line.
@@ -106,7 +111,16 @@ private:
     void on_layout_action(const Glib::ustring& name);
 
     // --- Async loading ---
+    /// A file/DICOMDIR loader thread plus a flag set when its task (and
+    /// final dispatcher emit) has finished.
+    struct LoadHandle {
+        std::thread thread;
+        std::shared_ptr<std::atomic<bool>> done;
+    };
     void load_paths_async(std::vector<std::string> paths, bool dicomdir);
+    /// Join loader threads whose task has finished (called before spawning
+    /// more; ~MainWindow joins whatever is left).
+    void reap_load_threads();
 
     // --- Helpers ---
     void set_status(const Glib::ustring& text);
@@ -186,6 +200,12 @@ private:
 
     // --- Async bookkeeping ---
     std::vector<Glib::RefPtr<Glib::Dispatcher>> m_active_dispatchers;
+    /// Marshals Pool::studiesChanged (which may fire on a loader worker
+    /// thread) onto the main loop. Created here (main thread) and only
+    /// emit()ted from the signal handler, so no main-thread state is
+    /// touched off-thread.
+    Glib::RefPtr<Glib::Dispatcher> m_pool_dispatcher;
+    std::vector<LoadHandle> m_load_threads;
     sigc::connection m_pool_changed_connection;
     sigc::connection m_settings_changed_connection;
 };
