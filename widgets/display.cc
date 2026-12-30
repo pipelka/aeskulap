@@ -4,6 +4,8 @@
 // Rendering: Instance::render() (synchronous, cached by the instance) produces
 // an 8-bit PixelBuffer; we convert it to an ARGB32 cairo image surface and
 // paint it inside DrawingArea's draw function with the zoom/pan transform.
+// Rendering is synchronous and always full-resolution (the frozen Instance API
+// has no scaled variant) — see the SeriesView note about filmstrip memory.
 //
 // Input: gtkmm-4.0 has no GDK vfuncs (on_button_press_event & co. are gone),
 // so all interaction goes through Gtk::EventControllerLegacy + the raw
@@ -160,8 +162,9 @@ struct Display::Impl {
                 const std::uint32_t r = pb.data[i * 3];
                 const std::uint32_t g = pb.data[i * 3 + 1];
                 const std::uint32_t b = pb.data[i * 3 + 2];
-                // CAIRO_FORMAT_ARGB32 is BGRA in memory (little endian).
-                rgba[i] = 0xFF000000u | (b << 16) | (g << 8) | r;
+                // Each element is a native-endian 32-bit word 0xAARRGGBB
+                // (cairo stores it as B,G,R,A bytes on little-endian hosts).
+                rgba[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
             }
         }
         else {
@@ -179,6 +182,9 @@ struct Display::Impl {
             return false;
         }
 
+        // Keep the rendered buffer around: sampleValue() reads it to report
+        // the pixel value under the cursor.
+        pixels = std::move(pb);
         keyInstance = instance.get();
         keyWindowLevel = windowLevel;
         keyFrame = frame;
@@ -309,10 +315,11 @@ struct Display::Impl {
         if (info.windowWidth > 0) {
             return 2.0 * info.windowWidth;
         }
-        int bits = std::clamp(info.bitsStored, 1, 16);
+        int bits = info.bitsStored;
         if (bits <= 0) {
-            bits = 8;
+            bits = 8;  // not present in the dataset -> assume 8-bit
         }
+        bits = std::clamp(bits, 1, 16);
         return static_cast<double>(1u << bits);
     }
 
@@ -811,6 +818,11 @@ struct SeriesView::Impl {
     double walkStartX = 0;  ///< pointer position when the walk started
     double walkStartY = 0;
 
+    /// True while setSeries() rebuilds the strip: suppresses the
+    /// hadjustment handler so signalActiveChanged cannot fire re-entrantly
+    /// before the new displays are fully set up.
+    bool rebuilding = false;
+
     explicit Impl(SeriesView& o)
         : owner(o)
     {
@@ -966,7 +978,7 @@ struct SeriesView::Impl {
 
     void onScrollPositionChanged()
     {
-        if (hadjustment == nullptr || displays.empty()) {
+        if (rebuilding || hadjustment == nullptr || displays.empty()) {
             return;
         }
         // Active == left-most (partially) visible cell.
@@ -1005,6 +1017,7 @@ void SeriesView::setSeries(const std::shared_ptr<Series>& series)
     d->series = series;
     d->active = -1;
     d->walking = false;
+    d->rebuilding = true;
 
     // Remove the old displays from the grid FIRST: the C++ wrappers in
     // d->displays hold the last references to the C widgets, so they must
@@ -1043,8 +1056,9 @@ void SeriesView::setSeries(const std::shared_ptr<Series>& series)
     }
 
     if (d->hadjustment) {
-        d->hadjustment->set_value(0);
+        d->hadjustment->set_value(0);  // handler suppressed while rebuilding
     }
+    d->rebuilding = false;
     if (!d->displays.empty()) {
         d->setActive(0);
     }

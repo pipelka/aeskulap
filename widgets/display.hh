@@ -31,6 +31,9 @@ namespace Aeskulap {
 ///  - left drag: behaviour depends on the active Tool
 ///  - middle/right drag: pan
 ///  - double click: signalDoubleClicked (old: toggled single-series mode)
+///
+/// Interaction is mouse-driven by design: no touch gestures or keyboard
+/// handling (key navigation belongs to the main window's accelerators).
 class Display : public Gtk::DrawingArea {
 public:
     enum class Tool {
@@ -75,6 +78,9 @@ public:
     /// Multiframe navigation changed.
     sigc::signal<void(int frame)> signalFrameChanged;
     /// Value picker: normalized (0..1) image coordinates + sampled 8-bit value.
+    /// The value is the rendered (window/level-applied) 8-bit sample; for
+    /// colour instances only the red channel is reported (the signal carries
+    /// a single int).
     sigc::signal<void(double nx, double ny, int value)> signalValuePicked;
     /// 3D cursor moved: normalized (0..1) image coordinates.
     sigc::signal<void(double nx, double ny)> signalCursorMoved;
@@ -105,6 +111,7 @@ public:
     void autoLayout(int count);
 
     /// Access managed displays (valid after setLayout/autoLayout).
+    /// Throws std::out_of_range if `index` is not in [0, displayCount()).
     Display& display(int index);
     int displayCount() const;
 
@@ -119,6 +126,12 @@ private:
 /// Filmstrip of Displays for one series (old ASeriesView): horizontally
 /// scrolling strip with one Display per instance; shift+left-drag anywhere
 /// scrolls/walks through the instances ("walk through" browsing).
+///
+/// Known limitation: the frozen Instance API only renders at full resolution,
+/// so every visible cell decodes + caches a full-size buffer even though it is
+/// displayed downscaled. Long series can therefore use significant memory and
+/// the first paint of each cell is a synchronous full decode. A scaled-render
+/// overload on Instance would address both (future phase).
 class SeriesView : public Gtk::ScrolledWindow {
 public:
     SeriesView();
