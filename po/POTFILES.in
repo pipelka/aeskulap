@@ -1,0 +1,10 @@
+# Sources with translatable strings for aeskulap.pot.
+# Extend as new files land. Note: .ui files are intentionally NOT listed —
+# gettext 0.21 xgettext cannot extract Glade/Builder .ui strings (deferred,
+# see po/README.md and docs/rewrite-plan.md).
+configuration/settings.cc
+imagepool/pool.cc
+imagepool/network.cc
+widgets/display.cc
+src/main.cc
+src/main-nogui.cc

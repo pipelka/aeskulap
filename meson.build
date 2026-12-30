@@ -44,4 +44,6 @@ subdir('data')
 subdir('src')
 subdir('tests')
 
-i18n.gettext('aeskulap')
+# Translations: i18n.gettext() must be called from inside po/ so meson
+# resolves LINGUAS/POTFILES.in relative to that directory (see po/README.md).
+subdir('po')
